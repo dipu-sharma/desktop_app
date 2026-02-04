@@ -1,4 +1,4 @@
-# modules/medicines.py
+# modules/products.py
 #!/usr/bin/env python3
 import faulthandler
 faulthandler.enable()
@@ -11,11 +11,11 @@ from datetime import datetime, date
 from utils import execute_query, fetch_one, fetch_all
 
 
-class MedicinesWindow:
+class ProductsWindow:
     def __init__(self, master, app=None):
         self.master = master
         self.app = app
-        self.master.title("Medicine Management")
+        self.master.title("Product Management")
         self.master.geometry("1000x640")
         self.master.minsize(900, 560)
         ctk.set_appearance_mode("light")
@@ -26,41 +26,29 @@ class MedicinesWindow:
         # Data
         try:
             self.seed_if_empty()
-            self.load_medicines()
+            self.load_products()
         except Exception as e:
-            messagebox.showerror("DB Error", f"Failed to initialize medicines view:\n{e}")
+            messagebox.showerror("DB Error", f"Failed to initialize products view:\n{e}")
 
     # -------------------- DB helpers --------------------
     def seed_if_empty(self):
         row = fetch_one("SELECT COUNT(*) AS cnt FROM products")
         cnt = int(row["cnt"]) if row and "cnt" in row else (int(list(row.values())[0]) if row else 0)
-        if cnt == 0:
-            sample = [
-                ('M001', 'Paracetamol', 'Pain Relief', 5.99, '2026-12-31'),
-                ('M002', 'Amoxicillin', 'Antibiotic', 12.50, '2026-10-15'),
-                ('M003', 'Vitamin C', 'Supplements', 8.75, '2026-03-20'),
-            ]
-            try:
-                execute_query(
-                    "INSERT OR IGNORE INTO products (id,name,category,product_mrp,product_expiry) VALUES (?,?,?,?,?)",
-                    sample, many=True
-                )
-            except Exception as e:
-                print("Seed products failed:", e)
+
 
     def get_next_id(self) -> str:
-        row = fetch_one("SELECT id FROM products WHERE id LIKE 'M%' "
+        row = fetch_one("SELECT id FROM products WHERE id LIKE 'P%' "
                         "ORDER BY CAST(SUBSTR(id,2) AS INTEGER) DESC LIMIT 1")
         last_id = None
         if row:
             last_id = row.get("id") if isinstance(row, dict) else list(row.values())[0]
         if not last_id:
-            return "M001"
+            return "P001"
         try:
             num = int(last_id[1:]) + 1
         except Exception:
             num = 1
-        return f"M{num:03d}"
+        return f"P{num:03d}"
 
     # -------------------- UI --------------------
     def setup_ui(self):
@@ -68,7 +56,7 @@ class MedicinesWindow:
         header = ctk.CTkFrame(self.master, fg_color="transparent")
         header.pack(fill='x', padx=12, pady=10)
 
-        ctk.CTkLabel(header, text="💊 Medicine Management",
+        ctk.CTkLabel(header, text="📦 Product Management",
                      font=ctk.CTkFont(size=18, weight="bold")).pack(side='left')
         ctk.CTkButton(header, text="Back To Main", command=self.master.destroy).pack(side='right')
 
@@ -79,10 +67,10 @@ class MedicinesWindow:
         ctk.CTkLabel(controls, text="Search:").pack(side='left')
         self.search_entry = ctk.CTkEntry(controls, width=200, placeholder_text="Name or Category")
         self.search_entry.pack(side='left', padx=6)
-        self.search_entry.bind("<Return>", lambda e: self.search_medicines())
-        ctk.CTkButton(controls, text="Search", command=self.search_medicines).pack(side='left', padx=4)
+        self.search_entry.bind("<Return>", lambda e: self.search_products())
+        ctk.CTkButton(controls, text="Search", command=self.search_products).pack(side='left', padx=4)
         ctk.CTkButton(controls, text="Clear", command=self.clear_search).pack(side='left', padx=4)
-        ctk.CTkButton(controls, text="Add New", command=self.add_medicine_dialog).pack(side='right', padx=4)
+        ctk.CTkButton(controls, text="Add New", command=self.add_product_dialog).pack(side='right', padx=4)
         ctk.CTkButton(controls, text="Export CSV", command=self.export_csv).pack(side='right', padx=4)
 
         # Table container
@@ -92,7 +80,7 @@ class MedicinesWindow:
         columns = ('id', 'name', 'category', 'product_mrp', 'product_expiry')
         self.tree = ttk.Treeview(container, columns=columns, show='headings', selectmode='browse')
         headings = {
-            'id': 'ID', 'name': 'Medicine Name', 'category': 'Category',
+            'id': 'ID', 'name': 'Product Name', 'category': 'Category',
             'product_mrp': 'MRP', 'product_expiry': 'Expiry Date'
         }
         for c, h in headings.items():
@@ -118,7 +106,7 @@ class MedicinesWindow:
         ctk.CTkButton(btns, text="Delete Selected", command=self.delete_selected).pack(side='left', padx=4)
 
     # -------------------- Data load --------------------
-    def load_medicines(self, search_query=""):
+    def load_products(self, search_query=""):
         self.tree.delete(*self.tree.get_children())
         if search_query:
             like = f"%{search_query}%"
@@ -139,10 +127,10 @@ class MedicinesWindow:
 
     def clear_search(self):
         self.search_entry.delete(0, 'end')
-        self.load_medicines()
+        self.load_products()
 
-    def search_medicines(self):
-        self.load_medicines(self.search_entry.get().strip())
+    def search_products(self):
+        self.load_products(self.search_entry.get().strip())
 
     # -------------------- Dialogs --------------------
     def _create_form_dialog(self, title, values=None, save_callback=None):
@@ -181,8 +169,8 @@ class MedicinesWindow:
         ctk.CTkButton(btn_frame, text=action_text,
                       command=lambda: save_callback(entries, dialog)).pack(side='right', padx=6)
 
-    def add_medicine_dialog(self):
-        self._create_form_dialog("Add Medicine", save_callback=self._save_new)
+    def add_product_dialog(self):
+        self._create_form_dialog("Add Product", save_callback=self._save_new)
 
     def edit_selected(self):
         sel = self.tree.selection()
@@ -192,7 +180,7 @@ class MedicinesWindow:
         vals = self.tree.item(sel[0], 'values')
         values = {"id": vals[0], "name": vals[1], "category": vals[2],
                   "product_mrp": vals[3], "product_expiry": vals[4]}
-        self._create_form_dialog("Edit Medicine", values=values, save_callback=self._update_existing)
+        self._create_form_dialog("Edit Product", values=values, save_callback=self._update_existing)
 
     # -------------------- Validation & CRUD --------------------
     def _validate(self, name, category, price_str, expiry_str):
@@ -210,11 +198,11 @@ class MedicinesWindow:
         return None
 
     def _save_new(self, entries, dialog):
-        med_id = entries["ID"].get()
+        prod_id = entries["ID"].get()
         name = entries["Name"].get()
         category = entries["Category"].get()
         product_mrp = entries["MRP"].get()
-        product_expiry = entries["Expiry (YYYY-MM-DD)"].get()
+        product_expiry = entries["Expiry"].get()
         err = self._validate(name, category, product_mrp, product_expiry)
         if err:
             messagebox.showerror("Validation", err)
@@ -222,20 +210,20 @@ class MedicinesWindow:
         try:
             execute_query(
                 "INSERT INTO products (id,name,category,product_mrp,product_expiry) VALUES (?,?,?,?,?)",
-                (med_id, name.strip(), category.strip(), float(product_mrp), product_expiry)
+                (prod_id, name.strip(), category.strip(), float(product_mrp), product_expiry)
             )
-            self.load_medicines()
+            self.load_products()
             dialog.destroy()
             messagebox.showinfo("Saved", "Product added successfully.")
         except Exception as e:
             messagebox.showerror("Error", str(e))
 
     def _update_existing(self, entries, dialog):
-        med_id = entries["ID"].get()
+        prod_id = entries["ID"].get()
         name = entries["Name"].get()
         category = entries["Category"].get()
         product_mrp = entries["MRP"].get()
-        product_expiry = entries["Expiry (YYYY-MM-DD)"].get()
+        product_expiry = entries["Expiry"].get()
         err = self._validate(name, category, product_mrp, product_expiry)
         if err:
             messagebox.showerror("Validation", err)
@@ -243,9 +231,9 @@ class MedicinesWindow:
         try:
             execute_query(
                 "UPDATE products SET name=?, category=?, product_mrp=?, product_expiry=? WHERE id=?",
-                (name.strip(), category.strip(), float(product_mrp), product_expiry, med_id)
+                (name.strip(), category.strip(), float(product_mrp), product_expiry, prod_id)
             )
-            self.load_medicines()
+            self.load_products()
             dialog.destroy()
             messagebox.showinfo("Updated", "Product updated successfully.")
         except Exception as e:
@@ -261,7 +249,7 @@ class MedicinesWindow:
             return
         try:
             execute_query("DELETE FROM products WHERE id=?", (vals[0],))
-            self.load_medicines()
+            self.load_products()
             messagebox.showinfo("Deleted", "Product deleted.")
         except Exception as e:
             messagebox.showerror("Error", str(e))

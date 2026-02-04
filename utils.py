@@ -82,9 +82,9 @@ def get_last_bill(customer_id: int):
         return None
 
     items = fetch_all("""
-        SELECT bi.quantity, bi.price, m.name AS medicine_name, m.id AS medicine_id
+        SELECT bi.quantity, bi.price, p.name AS product_name, p.id AS product_id
         FROM bill_items bi
-        JOIN medicines m ON m.id = bi.medicine_id
+        JOIN products p ON p.id = bi.product_id
         WHERE bi.bill_id = ?
     """, (bill["id"],))
 
@@ -100,11 +100,11 @@ def create_bill(customer_id: Optional[int], items: Iterable[dict]) -> int:
     )
     for it in items:
         execute_query("""
-            INSERT INTO bill_items (bill_id, medicine_id, quantity, price)
+            INSERT INTO bill_items (bill_id, product_id, quantity, price)
             VALUES (?, ?, ?, ?)
-        """, (bill_id, it["medicine_id"], int(it["quantity"]), float(it["price"])))
+        """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
         # reduce stock
-        execute_query("UPDATE medicines SET stock = stock - ? WHERE id = ?", (int(it["quantity"]), it["medicine_id"]))
+        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
     return bill_id
 
 
@@ -116,11 +116,11 @@ def create_purchase(supplier_id: int, items: Iterable[dict], notes: str = "") ->
     )
     for it in items:
         execute_query("""
-            INSERT INTO purchase_items (purchase_id, medicine_id, quantity, price)
+            INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
             VALUES (?, ?, ?, ?)
-        """, (pid, it["medicine_id"], int(it["quantity"]), float(it["price"])))
+        """, (pid, it["product_id"], int(it["quantity"]), float(it["price"])))
         # increase stock
-        execute_query("UPDATE medicines SET stock = stock + ? WHERE id = ?", (int(it["quantity"]), it["medicine_id"]))
+        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
     return pid
 
 
@@ -142,26 +142,26 @@ def record_payment(bill_id: int, amount: float, method: str, reference: str = ""
     return pay_id
 
 
-def get_medicine_stock(medicine_id: str) -> Optional[int]:
-    med = fetch_one("SELECT stock FROM medicines WHERE id = ?", (medicine_id,))
-    if med:
-        return med["stock"]
+def get_product_stock(product_id: str) -> Optional[int]:
+    prod = fetch_one("SELECT current_stock FROM inventory WHERE product_id = ?", (product_id,))
+    if prod:
+        return prod["current_stock"]
     return None
 
 
-def update_medicine_stock(medicine_id: str, new_stock: int) -> bool:
-    res = execute_query("UPDATE medicines SET stock = ? WHERE id = ?", (new_stock, medicine_id))
+def update_product_stock(product_id: str, new_stock: int) -> bool:
+    res = execute_query("UPDATE inventory SET current_stock = ? WHERE product_id = ?", (new_stock, product_id))
     return res is not None
 
 
-def get_single_medicine(medicine_id: str) -> Optional[Dict]:
-    return fetch_one("SELECT * FROM medicines WHERE id = ?", (medicine_id,))
+def get_single_product(product_id: str) -> Optional[Dict]:
+    return fetch_one("SELECT * FROM products WHERE id = ?", (product_id,))
 
 
-def search_medicines(term: str) -> Iterable[Dict]:
+def search_products(term: str) -> Iterable[Dict]:
     like_term = f"%{term}%"
     return fetch_all("""
-        SELECT * FROM medicines
+        SELECT * FROM products
         WHERE id LIKE ? OR name LIKE ? OR manufacturer LIKE ? OR category LIKE ? OR batch_number LIKE ? OR expiry LIKE ?
         ORDER BY name ASC
         LIMIT 100

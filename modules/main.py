@@ -12,7 +12,7 @@ class MainWindow:
         ctk.set_default_color_theme("blue")
 
         # Configure window
-        self.master.title("PharmaCare Management System")
+        self.master.title("DS_APP Management System")
         self.master.geometry("1100x700")
 
         # Colors
@@ -31,7 +31,7 @@ class MainWindow:
 
         title_label = ctk.CTkLabel(
             header_frame,
-            text="PharmaCare Management System",
+            text="DS_APP Management System",
             text_color=self.primary_color,
             font=ctk.CTkFont(size=20, weight="bold"),
             pady=10,
@@ -48,7 +48,7 @@ class MainWindow:
         nav_frame.pack(fill="x", padx=20, pady=10)
 
         buttons = [
-            ("💊 Medicines", self.app.show_medicines_window),
+            ("📦 Products", self.app.show_products_window),
             ("💰 Sales", self.app.show_sales_window),
             ("📦 Inventory", self.app.show_inventory_window),
             ("📈 Reports", self.app.show_reports_window),
@@ -78,7 +78,7 @@ class MainWindow:
 
         welcome_label = ctk.CTkLabel(
             content_frame,
-            text="Welcome to PharmaCare Management System",
+            text="Welcome to DS_APP Management System",
             font=ctk.CTkFont(size=16, weight="bold")
         )
         welcome_label.pack(pady=20)
@@ -88,7 +88,7 @@ class MainWindow:
         stats_frame.pack(fill="x", pady=10)
 
         stats = [
-            ("Total Medicines", "128", self.primary_color),
+            ("Total Products", "128", self.primary_color),
             ("Low Stock Items", "5", self.accent_color),
             ("Today's Sales", "$1,240", self.success_color),
             ("Total Sales", "$12,580", self.secondary_color),

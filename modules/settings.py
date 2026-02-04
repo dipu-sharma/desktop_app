@@ -52,7 +52,7 @@ class SettingsWindow:
         form_frame.pack(fill='both', expand=True, padx=20, pady=10)
         
         settings = [
-            ("Pharmacy Name:", "MediCare Pharmacy"),
+            ("Application Name:", "DS_APP"),
             ("Address:", "123 Health St, Medical City"),
             ("Phone:", "(555) 123-4567"),
             ("Email:", "contact@medicare.example"),

@@ -23,9 +23,8 @@ class PurchasesWindow:
         ttk.Entry(head, textvariable=self.notes_var).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
         # Items grid
-        ttk.Label(main, text="Items").pack(anchor="w", pady=(8,2))
-        self.items = ttk.Treeview(main, columns=("medicine","qty","price","subtotal","mid"), show="headings", height=12)
-        for c,w in (("medicine",280),("qty",80),("price",100),("subtotal",120),("mid",1)):
+        self.items = ttk.Treeview(main, columns=("product","qty","price","subtotal","mid"), show="headings", height=12)
+        for c,w in (("product",280),("qty",80),("price",100),("subtotal",120),("mid",1)):
             self.items.heading(c, text=c.capitalize())
             self.items.column(c, width=w, stretch=(c!="mid"))
         self.items.pack(fill=tk.BOTH, expand=True)
@@ -47,17 +46,17 @@ class PurchasesWindow:
         self.supplier_cb["values"] = [f"{r['id']} - {r['name']}" for r in rows]
 
     def add_item_dialog(self):
-        medicines = fetch_all("SELECT id, name, price FROM medicines ORDER BY name")
-        if not medicines:
-            return messagebox.showinfo("Purchases", "No medicines found. Add medicines first.")
+        products = fetch_all("SELECT id, name, product_price FROM products ORDER BY name")
+        if not products:
+            return messagebox.showinfo("Purchases", "No products found. Add products first.")
 
         win = tk.Toplevel(self.root); win.title("Add Item")
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(frm, text="Medicine:").grid(row=0, column=0, sticky="w")
+        ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")
         med_var = tk.StringVar()
         med_cb = ttk.Combobox(frm, textvariable=med_var, state="readonly", width=40,
-                              values=[f"{m['id']} - {m['name']}" for m in medicines])
+                              values=[f"{m['id']} - {m['name']}" for m in products])
         med_cb.grid(row=0, column=1, sticky="ew", padx=6)
 
         ttk.Label(frm, text="Quantity:").grid(row=1, column=0, sticky="w")
@@ -65,16 +64,16 @@ class PurchasesWindow:
         ttk.Entry(frm, textvariable=qty_var).grid(row=1, column=1, sticky="ew", padx=6)
 
         ttk.Label(frm, text="Price (per unit):").grid(row=2, column=0, sticky="w")
-        price_var = tk.StringVar(value=str(medicines[0]["price"] if medicines else "0"))
+        price_var = tk.StringVar(value=str(products[0]["product_price"] if products else "0"))
         ttk.Entry(frm, textvariable=price_var).grid(row=2, column=1, sticky="ew", padx=6)
 
         frm.columnconfigure(1, weight=1)
 
         def add():
             if not med_var.get():
-                return messagebox.showerror("Validation", "Select medicine.")
+                return messagebox.showerror("Validation", "Select product.")
             mid = med_var.get().split(" - ")[0]
-            name = next((m["name"] for m in medicines if m["id"] == mid), mid)
+            name = next((m["name"] for m in products if m["id"] == mid), mid)
             try:
                 qty = int(qty_var.get()); price = float(price_var.get())
                 if qty <= 0 or price < 0: raise ValueError()
@@ -112,7 +111,7 @@ class PurchasesWindow:
         items = []
         for iid in self.items.get_children():
             items.append({
-                "medicine_id": self.items.set(iid, "mid"),
+                "product_id": self.items.set(iid, "mid"),
                 "quantity": int(self.items.set(iid, "qty")),
                 "price": float(self.items.set(iid, "price"))
             })

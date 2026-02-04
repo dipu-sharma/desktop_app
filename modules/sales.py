@@ -61,14 +61,14 @@ class SalesWindow:
         customer_phone = ttk.Entry(form_frame, width=20)
         customer_phone.grid(row=2, column=1, padx=5, pady=5, sticky='w')
         
-        # Medicine selection
-        ttk.Label(form_frame, text="Select Medicine", font=tkfont.Font(weight='bold')).grid(
+        # Product selection
+        ttk.Label(form_frame, text="Select Product", font=tkfont.Font(weight='bold')).grid(
             row=3, column=0, columnspan=2, pady=(20, 10), sticky='w')
         
-        ttk.Label(form_frame, text="Medicine:").grid(row=4, column=0, padx=5, pady=5, sticky='e')
-        medicine_combo = ttk.Combobox(form_frame, width=27, state='readonly')
-        medicine_combo.grid(row=4, column=1, padx=5, pady=5, sticky='w')
-        medicine_combo['values'] = ('Paracetamol', 'Amoxicillin', 'Vitamin C', 'Ibuprofen', 'Omeprazole')
+        ttk.Label(form_frame, text="Product:").grid(row=4, column=0, padx=5, pady=5, sticky='e')
+        product_combo = ttk.Combobox(form_frame, width=27, state='readonly')
+        product_combo.grid(row=4, column=1, padx=5, pady=5, sticky='w')
+        product_combo['values'] = ('Product 1', 'Product 2', 'Product 3', 'Product 4', 'Product 5')
         
         ttk.Label(form_frame, text="Quantity:").grid(row=5, column=0, padx=5, pady=5, sticky='e')
         quantity_spin = ttk.Spinbox(form_frame, from_=1, to=100, width=10)
@@ -89,15 +89,15 @@ class SalesWindow:
         cart_frame.pack(fill='both', expand=True, padx=20, pady=10)
         
         # Cart treeview
-        columns = ('medicine', 'quantity', 'price', 'total')
+        columns = ('product', 'quantity', 'price', 'total')
         cart_tree = ttk.Treeview(cart_frame, columns=columns, show='headings', height=6)
         
-        cart_tree.heading('medicine', text='Medicine')
+        cart_tree.heading('product', text='Product')
         cart_tree.heading('quantity', text='Quantity')
         cart_tree.heading('price', text='Unit Price')
         cart_tree.heading('total', text='Total')
         
-        cart_tree.column('medicine', width=200)
+        cart_tree.column('product', width=200)
         cart_tree.column('quantity', width=100, anchor='center')
         cart_tree.column('price', width=100, anchor='e')
         cart_tree.column('total', width=100, anchor='e')
@@ -169,7 +169,7 @@ class SalesWindow:
             ('S1001', '2024-03-15', 'John Doe', '3', '$42.50'),
             ('S1002', '2024-03-15', 'Jane Smith', '2', '$28.75'),
             ('S1003', '2024-03-14', 'Robert Johnson', '5', '$89.20'),
-            ('S1004', '2024-03-14', 'Sarah Wilson', '1', '$12.50'),
+            ('S1004', '2024-03-14', 'Sarah Wilson', '1', '2.50'),
             ('S1005', '2024-03-13', 'Michael Brown', '4', '$64.30'),
         ]
         

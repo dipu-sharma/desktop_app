@@ -6,7 +6,7 @@ class LoginWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
-        self.master.title("PharmaCare - Login")
+        self.master.title("DS_APP - Login")
         self.center_window(500, 600)   # ⬅️ Center window
         self.master.resizable(False, False)
         self.master.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -39,10 +39,10 @@ class LoginWindow:
         frame.grid_columnconfigure(0, weight=1)
 
         # Title
-        ctk.CTkLabel(frame, text="PharmaCare",
+        ctk.CTkLabel(frame, text="DS_APP",
                      font=("Helvetica", 24, "bold"),
                      text_color=self.primary_color).grid(row=0, column=0, pady=(20, 5), sticky="n")
-        ctk.CTkLabel(frame, text="Pharmacy Management System",
+        ctk.CTkLabel(frame, text="Management System",
                      font=("Helvetica", 12), text_color="gray").grid(row=1, column=0, pady=(0, 20))
 
         # Username

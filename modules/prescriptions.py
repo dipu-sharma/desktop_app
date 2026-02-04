@@ -24,9 +24,9 @@ class PrescriptionsWindow:
         self.notes_var = tk.StringVar()
         ttk.Entry(header, textvariable=self.notes_var).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=6)
 
-        ttk.Label(root, text="Medicines (dosage/duration)").pack(anchor="w", padx=8)
-        self.items = ttk.Treeview(root, columns=("medicine","dosage","duration","mid"), show="headings", height=14)
-        for c,w in (("medicine",320),("dosage",160),("duration",160),("mid",1)):
+        ttk.Label(root, text="Products (dosage/duration)").pack(anchor="w", padx=8)
+        self.items = ttk.Treeview(root, columns=("product","dosage","duration","mid"), show="headings", height=14)
+        for c,w in (("product",320),("dosage",160),("duration",160),("mid",1)):
             self.items.heading(c, text=c.capitalize()); self.items.column(c, width=w, stretch=(c!="mid"))
         self.items.pack(fill=tk.BOTH, expand=True, padx=8)
 
@@ -42,18 +42,18 @@ class PrescriptionsWindow:
         doctors = fetch_all("SELECT id, name FROM doctors ORDER BY name")
         self.customer_cb["values"] = [f"{c['id']} - {c['name']}" for c in customers]
         self.doctor_cb["values"] = [f"{d['id']} - {d['name']}" for d in doctors]
-        self.medicines = fetch_all("SELECT id, name FROM medicines ORDER BY name")
+        self.products = fetch_all("SELECT id, name FROM products ORDER BY name")
 
     def add_item_dialog(self):
-        if not self.medicines:
-            return messagebox.showinfo("Prescriptions", "No medicines available.")
+        if not self.products:
+            return messagebox.showinfo("Prescriptions", "No products available.")
         win = tk.Toplevel(self.root); win.title("Add RX Item")
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(frm, text="Medicine:").grid(row=0, column=0, sticky="w")
+        ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")
         med_var = tk.StringVar()
         med_cb = ttk.Combobox(frm, textvariable=med_var, state="readonly", width=40,
-                              values=[f"{m['id']} - {m['name']}" for m in self.medicines])
+                              values=[f"{m['id']} - {m['name']}" for m in self.products])
         med_cb.grid(row=0, column=1, sticky="ew", padx=6)
 
         ttk.Label(frm, text="Dosage:").grid(row=1, column=0, sticky="w")
@@ -65,9 +65,9 @@ class PrescriptionsWindow:
         frm.columnconfigure(1, weight=1)
 
         def add():
-            if not med_var.get(): return messagebox.showerror("Validation", "Select medicine.")
+            if not med_var.get(): return messagebox.showerror("Validation", "Select product.")
             mid = med_var.get().split(" - ")[0]
-            name = next((m["name"] for m in self.medicines if m["id"] == mid), mid)
+            name = next((m["name"] for m in self.products if m["id"] == mid), mid)
             self.items.insert("", tk.END, values=(name, dose_var.get().strip(), dur_var.get().strip(), mid))
             win.destroy()
 
@@ -98,7 +98,7 @@ class PrescriptionsWindow:
             ))
         if rows:
             execute_query("""
-                INSERT INTO prescription_items (prescription_id, medicine_id, dosage, duration)
+                INSERT INTO prescription_items (prescription_id, product_id, dosage, duration)
                 VALUES (?, ?, ?, ?)
             """, params=rows, many=True)
         messagebox.showinfo("Prescriptions", f"Saved prescription #{rx_id}")

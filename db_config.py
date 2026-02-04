@@ -1,17 +1,43 @@
 import sqlite3
+import configparser
+import os
 
-DB_FILE = "medicines.db"
+DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'medicines.db'))
 
 def get_connection():
+    # config = configparser.ConfigParser()
+    # config.read('config.ini')
+    # password = config['database']['password']
+
     conn = sqlite3.connect(DB_FILE)
+    # conn.execute(f"PRAGMA key = '{password}';") # Removed as it's not an encrypted DB
     conn.row_factory = sqlite3.Row
     # Enable FK constraints for SQLite
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
+def get_backup_password():
+    config = configparser.ConfigParser()
+    config.read('config.ini')
+    return config['backup']['password']
+
 def init_db():
     conn = get_connection()
     cur = conn.cursor()
+
+    # Business Types
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS business_types (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+    """)
+
+    # Insert default business types
+    default_businesses = ["Grocery Store", "Clothes", "Pharma", "Restaurant", "Bakery Store"]
+    for business in default_businesses:
+        cur.execute("INSERT OR IGNORE INTO business_types (name) VALUES (?)", (business,))
 
     # Categories
     cur.execute("""
@@ -47,8 +73,10 @@ def init_db():
         packing_size TEXT,
         product_unit TEXT,
         product_expiry TEXT NOT NULL DEFAULT '2026-12-31',
+        business_type TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (business_type) REFERENCES business_types(name)
     )
     """)
 
@@ -110,13 +138,19 @@ def init_db():
     CREATE TABLE IF NOT EXISTS purchase_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         purchase_id INTEGER NOT NULL,
-        medicine_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
         quantity INTEGER NOT NULL,
         price REAL NOT NULL,
         FOREIGN KEY (purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
-        FOREIGN KEY (medicine_id) REFERENCES medicines(id)
+        FOREIGN KEY (product_id) REFERENCES products(id)
     )
     """)
+
+    # Check if product_id column exists in purchase_items, add if not
+    cur.execute("PRAGMA table_info(purchase_items);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'product_id' for col in columns):
+        cur.execute("ALTER TABLE purchase_items ADD COLUMN product_id TEXT;")
 
     # Bills (sales header)
     cur.execute("""
@@ -135,11 +169,11 @@ def init_db():
     CREATE TABLE IF NOT EXISTS bill_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         bill_id INTEGER NOT NULL,
-        medicine_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
         quantity INTEGER NOT NULL,
         price REAL NOT NULL,
         FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE,
-        FOREIGN KEY (medicine_id) REFERENCES medicines(id)
+        FOREIGN KEY (product_id) REFERENCES products(id)
     )
     """)
 
@@ -185,11 +219,11 @@ def init_db():
     CREATE TABLE IF NOT EXISTS prescription_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         prescription_id INTEGER NOT NULL,
-        medicine_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
         dosage TEXT,
         duration TEXT,
         FOREIGN KEY (prescription_id) REFERENCES prescriptions(id) ON DELETE CASCADE,
-        FOREIGN KEY (medicine_id) REFERENCES medicines(id)
+        FOREIGN KEY (product_id) REFERENCES products(id)
     )
     """)
 
