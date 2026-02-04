@@ -1,4 +1,6 @@
-from utils import fetch_all, execute_query, center_toplevel_window
+import tkinter as tk
+from tkinter import ttk, messagebox
+from utils import fetch_all, execute_query, fetch_all_business_types
 
 class UsersWindow:
     def __init__(self, root, app):
@@ -14,17 +16,17 @@ class UsersWindow:
         ttk.Button(bar, text="Delete", command=self.delete).pack(side=tk.LEFT, padx=4)
         ttk.Button(bar, text="Refresh", command=self.load).pack(side=tk.LEFT, padx=4)
 
-        self.tree = ttk.Treeview(t, columns=("id","username","role","created_at"), show="headings", height=16)
-        for c,w in (("id",60),("username",160),("role",120),("created_at",180)):
+        self.tree = ttk.Treeview(t, columns=("id","username","role","business_type","created_at"), show="headings", height=16)
+        for c,w in (("id",60),("username",120),("role",100),("business_type",120),("created_at",180)):
             self.tree.heading(c, text=c.capitalize()); self.tree.column(c, width=w, stretch=True)
         self.tree.pack(fill=tk.BOTH, expand=True)
         self.load()
 
     def load(self):
         for i in self.tree.get_children(): self.tree.delete(i)
-        rows = fetch_all("SELECT id, username, role, created_at FROM users ORDER BY created_at DESC")
+        rows = fetch_all("SELECT id, username, role, business_type, created_at FROM users ORDER BY created_at DESC")
         for r in rows:
-            self.tree.insert("", tk.END, values=(r["id"], r["username"], r["role"], r["created_at"]))
+            self.tree.insert("", tk.END, values=(r["id"], r["username"], r["role"], r["business_type"], r["created_at"]))
 
     def _sel(self):
         s = self.tree.selection()
@@ -44,18 +46,24 @@ class UsersWindow:
         self.load()
 
     def _form(self, uid=None):
-        data = {"username":"","password":"","role":"pharmacist"}
+        data = {"username":"","password":"","role":"pharmacist", "business_type": "Retail Shop"}
         if uid:
             row = fetch_all("SELECT * FROM users WHERE id = ?", (uid,))
             if row: data.update(row[0]); data["password"] = ""
 
         win = tk.Toplevel(self.root)
         win.title("User")
-        center_toplevel_window(win, 350, 200) # Center the dialog
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(frm, text="Username").grid(row=0, column=0, sticky="w"); u=tk.StringVar(value=data["username"]); ttk.Entry(frm, textvariable=u).grid(row=0, column=1, sticky="ew", padx=6)
-        ttk.Label(frm, text="Password").grid(row=1, column=0, sticky="w"); p=tk.StringVar(value=data["password"]); ttk.Entry(frm, show="*", textvariable=p).grid(row=1, column=1, sticky="ew", padx=6)
-        ttk.Label(frm, text="Role").grid(row=2, column=0, sticky="w"); r=tk.StringVar(value=data["role"]); ttk.Combobox(frm, textvariable=r, state="readonly", values=["admin","pharmacist","cashier"]).grid(row=2, column=1, sticky="ew", padx=6)
+        
+        row_idx = 0
+        ttk.Label(frm, text="Username").grid(row=row_idx, column=0, sticky="w"); u=tk.StringVar(value=data["username"]); ttk.Entry(frm, textvariable=u).grid(row=row_idx, column=1, sticky="ew", padx=6)
+        row_idx += 1
+        ttk.Label(frm, text="Password").grid(row=row_idx, column=0, sticky="w"); p=tk.StringVar(value=data["password"]); ttk.Entry(frm, show="*", textvariable=p).grid(row=row_idx, column=1, sticky="ew", padx=6)
+        row_idx += 1
+        ttk.Label(frm, text="Role").grid(row=row_idx, column=0, sticky="w"); r=tk.StringVar(value=data["role"]); ttk.Combobox(frm, textvariable=r, state="readonly", values=["admin","pharmacist","cashier"]).grid(row=row_idx, column=1, sticky="ew", padx=6)
+        row_idx += 1
+        ttk.Label(frm, text="Business Type").grid(row=row_idx, column=0, sticky="w"); bt=tk.StringVar(value=data["business_type"]); ttk.Combobox(frm, textvariable=bt, state="readonly", values=fetch_all_business_types()).grid(row=row_idx, column=1, sticky="ew", padx=6)
+        
         frm.columnconfigure(1, weight=1)
 
         def save():
@@ -63,13 +71,13 @@ class UsersWindow:
             if uid:
                 # Update password only if given
                 if p.get().strip():
-                    execute_query("UPDATE users SET username=?, password=?, role=? WHERE id=?", (u.get().strip(), p.get().strip(), r.get(), uid))
+                    execute_query("UPDATE users SET username=?, password=?, role=?, business_type=? WHERE id=?", (u.get().strip(), p.get().strip(), r.get(), bt.get(), uid))
                 else:
-                    execute_query("UPDATE users SET username=?, role=? WHERE id=?", (u.get().strip(), r.get(), uid))
+                    execute_query("UPDATE users SET username=?, role=?, business_type=? WHERE id=?", (u.get().strip(), r.get(), bt.get(), uid))
             else:
-                execute_query("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", (u.get().strip(), p.get().strip(), r.get()))
+                execute_query("INSERT INTO users (username, password, role, business_type) VALUES (?, ?, ?, ?)", (u.get().strip(), p.get().strip(), r.get(), bt.get()))
             win.destroy(); self.load()
 
-        btns = ttk.Frame(frm); btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=8)
+        btns = ttk.Frame(frm); btns.grid(row=row_idx+1, column=0, columnspan=2, sticky="e", pady=8)
         ttk.Button(btns, text="Save", command=save).pack(side=tk.RIGHT, padx=4)
         ttk.Button(btns, text="Cancel", command=win.destroy).pack(side=tk.RIGHT)

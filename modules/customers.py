@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query, get_last_bill, get_customer_bills, format_currency, center_toplevel_window
+from utils import fetch_all, execute_query, get_last_bill, get_customer_bills, format_currency
 
 class CustomersWindow:
     def __init__(self, root, app):
@@ -124,7 +124,6 @@ class CustomersWindow:
         bills = get_customer_bills(cid)
         win = tk.Toplevel(self.root)
         win.title("All Bills")
-        center_toplevel_window(win, 600, 400) # Center the dialog
         tree = ttk.Treeview(win, columns=("id","date","total","status"), show="headings", height=15)
         for c,w in (("id",80),("date",160),("total",120),("status",100)):
             tree.heading(c, text=c.capitalize())
@@ -163,7 +162,6 @@ class CustomersWindow:
 
         win = tk.Toplevel(self.root)
         win.title(title)
-        center_toplevel_window(win, 400, 300) # Center the dialog
         frm = ttk.Frame(win, padding=8)
         frm.pack(fill=tk.BOTH, expand=True)
 

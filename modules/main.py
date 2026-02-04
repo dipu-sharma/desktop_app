@@ -43,6 +43,15 @@ class MainWindow:
         self.time_label.pack(side="right")
         self.update_time()
 
+        self.business_type_label = ctk.CTkLabel(
+            header_frame,
+            text=f"Business Type: {self.app.current_business_type}",
+            font=ctk.CTkFont(size=14),
+            pady=10,
+            padx=10
+        )
+        self.business_type_label.pack(side="right")
+
         # ===== Navigation Row 1 =====
         nav_frame = ctk.CTkFrame(self.master, fg_color="white")
         nav_frame.pack(fill="x", padx=20, pady=10)
@@ -132,3 +141,7 @@ class MainWindow:
         current_time = time.strftime("%H:%M:%S %p")
         self.time_label.configure(text=current_time)
         self.master.after(1000, self.update_time)
+
+    def update_business_type_display(self):
+        """Updates the business type label with the current business type from the app."""
+        self.business_type_label.configure(text=f"Business Type: {self.app.current_business_type}")

@@ -5,7 +5,7 @@ from datetime import datetime
 import sqlite3
 import sqlcipher3.dbapi2 as sqlite3_cipher
 from db_config import init_db, DB_FILE, get_backup_password
-from utils import center_toplevel_window # Moved from inside show_main_window
+
 # Importing modules
 from modules.login import LoginWindow
 from modules.main import MainWindow
@@ -51,8 +51,9 @@ class DS_APP:
         # MainWindow expects its geometry to be set by itself, so we just set initial position here.
         # MainWindow has geometry("1100x700")
 
-        center_toplevel_window(main_win, 1100, 700) # Assuming default size of MainWindow
-        MainWindow(main_win, self)
+        # from utils import center_toplevel_window # Import here to avoid circular dependency
+        # center_toplevel_window(main_win, 1100, 700) # Assuming default size of MainWindow
+        self.main_window_instance = MainWindow(main_win, self)
 
     def show_products_window(self):
         products_win = tk.Toplevel(self.root)
@@ -77,37 +78,37 @@ class DS_APP:
     def show_settings_window(self):
         settings_win = tk.Toplevel(self.root)
         self.set_close_protocol(settings_win)
-        center_toplevel_window(settings_win, 800, 500)
+        SettingsWindow(settings_win, self)
 
     def show_customers_window(self):
         customers_win = tk.Toplevel(self.root)
         self.set_close_protocol(customers_win)
-        center_toplevel_window(customers_win, 900, 520)
+        CustomersWindow(customers_win, self)
 
     def show_suppliers_window(self):
         suppliers_win = tk.Toplevel(self.root)
         self.set_close_protocol(suppliers_win)
-        center_toplevel_window(suppliers_win, 750, 480)
+        SuppliersWindow(suppliers_win, self)
 
     def show_purchases_window(self):
         purchases_win = tk.Toplevel(self.root)
         self.set_close_protocol(purchases_win)
-        center_toplevel_window(purchases_win, 920, 560)
+        PurchasesWindow(purchases_win, self)
 
     def show_prescriptions_window(self):
         prescriptions_win = tk.Toplevel(self.root)
         self.set_close_protocol(prescriptions_win)
-        center_toplevel_window(prescriptions_win, 900, 540)
+        PrescriptionsWindow(prescriptions_win, self)
 
     def show_payments_window(self):
         payments_win = tk.Toplevel(self.root)
         self.set_close_protocol(payments_win)
-        center_toplevel_window(payments_win, 720, 420)
+        PaymentsWindow(payments_win, self)
 
     def show_users_window(self):
         users_win = tk.Toplevel(self.root)
         self.set_close_protocol(users_win)
-        center_toplevel_window(users_win, 640, 440)
+        UsersWindow(users_win, self)
 
     def show_register_window(self):
         register_win = tk.Toplevel(self.root)

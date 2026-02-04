@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query, center_toplevel_window
+from utils import fetch_all, execute_query
 
 class SuppliersWindow:
     def __init__(self, root, app):
@@ -58,7 +58,6 @@ class SuppliersWindow:
 
         win = tk.Toplevel(self.root)
         win.title("Supplier")
-        center_toplevel_window(win, 400, 350) # Center the dialog
         frm = ttk.Frame(win, padding=8)
         frm.pack(fill=tk.BOTH, expand=True)
         entries = {}

@@ -1,4 +1,4 @@
-from utils import fetch_all, execute_query, center_toplevel_window
+from utils import fetch_all, execute_query
 
 class PrescriptionsWindow:
     def __init__(self, root, app):
@@ -47,7 +47,6 @@ class PrescriptionsWindow:
             return messagebox.showinfo("Prescriptions", "No products available.")
         win = tk.Toplevel(self.root)
         win.title("Add RX Item")
-        center_toplevel_window(win, 400, 250) # Center the dialog
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
 
         ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")
