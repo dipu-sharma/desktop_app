@@ -45,7 +45,7 @@ class MainWindow:
 
         self.business_type_label = ctk.CTkLabel(
             header_frame,
-            text=f"Business Type: {self.app.current_business_type}",
+            text=f"Business: {self.app.current_business_type} ({getattr(self.app, 'current_sub_business_type', 'N/A')})",
             font=ctk.CTkFont(size=14),
             pady=10,
             padx=10
@@ -144,4 +144,4 @@ class MainWindow:
 
     def update_business_type_display(self):
         """Updates the business type label with the current business type from the app."""
-        self.business_type_label.configure(text=f"Business Type: {self.app.current_business_type}")
+        self.business_type_label.configure(text=f"Business: {self.app.current_business_type} ({getattr(self.app, 'current_sub_business_type', 'N/A')})")

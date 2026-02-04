@@ -53,14 +53,20 @@ class RegisterWindow:
         self.business_type_options = self._get_business_type_options()
         self.business_type_var = ctk.StringVar(value=self.business_type_options[0] if self.business_type_options else "")
         self.business_type_menu = ctk.CTkOptionMenu(frame, values=self.business_type_options, variable=self.business_type_var)
-        self.business_type_menu.grid(row=10, column=0, padx=40, pady=(0, 20), sticky="ew")
+        self.business_type_menu.grid(row=10, column=0, padx=40, pady=(0, 10), sticky="ew")
 
+        # Sub Business Type
+        ctk.CTkLabel(frame, text="Sub Business Type").grid(row=11, column=0, padx=40, sticky="w")
+        self.sub_business_type_options = ['Retail','Wholesale','Distributor','Manufacturer'] # Hardcoded as per schema CHECK constraint
+        self.sub_business_type_var = ctk.StringVar(value=self.sub_business_type_options[0])
+        self.sub_business_type_menu = ctk.CTkOptionMenu(frame, values=self.sub_business_type_options, variable=self.sub_business_type_var)
+        self.sub_business_type_menu.grid(row=12, column=0, padx=40, pady=(0, 20), sticky="ew")
 
         # Register button
-        ctk.CTkButton(frame, text="Register", command=self.register_user, width=300).grid(row=11, column=0, padx=40, pady=(0, 10))
+        ctk.CTkButton(frame, text="Register", command=self.register_user, width=300).grid(row=13, column=0, padx=40, pady=(0, 10))
 
         # Back to Login
-        ctk.CTkButton(frame, text="Back to Login", command=self.master.destroy, fg_color="gray").grid(row=12, column=0, padx=40, pady=(0, 20))
+        ctk.CTkButton(frame, text="Back to Login", command=self.master.destroy, fg_color="gray").grid(row=14, column=0, padx=40, pady=(0, 20))
 
     def _get_business_type_options(self):
         businesses = fetch_all("SELECT name FROM business_types ORDER BY name ASC")
@@ -73,6 +79,7 @@ class RegisterWindow:
         confirm_password = self.confirm_password_entry.get().strip()
         role = self.role_var.get()
         business_type = self.business_type_var.get()
+        sub_business_type = self.sub_business_type_var.get()
 
         if not username or not password or not confirm_password:
             messagebox.showerror("Registration Error", "All fields are required.")
@@ -86,6 +93,10 @@ class RegisterWindow:
             messagebox.showerror("Registration Error", "Business Type is required.")
             return
 
+        if not sub_business_type:
+            messagebox.showerror("Registration Error", "Sub Business Type is required.")
+            return
+
         conn = get_connection()
         cur = conn.cursor()
 
@@ -97,8 +108,8 @@ class RegisterWindow:
                 return
 
             execute_query(
-                "INSERT INTO users (username, password, role, business_type) VALUES (?, ?, ?, ?)",
-                (username, password, role, business_type)
+                "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
+                (username, password, role, business_type, sub_business_type)
             )
             messagebox.showinfo("Success", "User registered successfully!")
             self.master.destroy() # Close registration window

@@ -6,21 +6,21 @@ import sqlite3
 import sqlcipher3.dbapi2 as sqlite3_cipher
 from db_config import init_db, DB_FILE, get_backup_password
 
-# Importing modules
-from modules.login import LoginWindow
-from modules.main import MainWindow
-from modules.products import ProductsWindow
-from modules.sales import SalesWindow
-from modules.inventory import InventoryWindow
-from modules.reports import ReportsWindow
-from modules.settings import SettingsWindow
-from modules.customers import CustomersWindow
-from modules.suppliers import SuppliersWindow
-from modules.purchases import PurchasesWindow
-from modules.prescriptions import PrescriptionsWindow
-from modules.payments import PaymentsWindow
-from modules.users import UsersWindow
-from modules.register import RegisterWindow
+# Importing app
+from app.login import LoginWindow
+from app.main import MainWindow
+from app.products import ProductsWindow
+from app.sales import SalesWindow
+from app.inventory import InventoryWindow
+from app.reports import ReportsWindow
+from app.settings import SettingsWindow
+from app.customers import CustomersWindow
+from app.suppliers import SuppliersWindow
+from app.purchases import PurchasesWindow
+from app.prescriptions import PrescriptionsWindow
+from app.payments import PaymentsWindow
+from app.users import UsersWindow
+from app.register import RegisterWindow
 
 
 class DS_APP:

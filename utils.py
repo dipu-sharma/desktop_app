@@ -177,8 +177,3 @@ def center_toplevel_window(window, width, height):
     y = int((screen_h / 2) - (height / 2))
     window.geometry(f"{width}x{height}+{x}+{y}")
 
-def fetch_all_business_types() -> List[str]:
-    """Fetches all distinct business types from the database."""
-    business_types = fetch_all("SELECT name FROM business_types ORDER BY name ASC")
-    return [bt['name'] for bt in business_types]
-

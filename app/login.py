@@ -107,7 +107,7 @@ class LoginWindow:
         conn = get_connection()
         cur = conn.cursor()
         cur.execute(
-            "SELECT business_type, role FROM users WHERE username = ? AND password = ?",
+            "SELECT business_type, sub_business_type, role FROM users WHERE username = ? AND password = ?",
             (username, password),
         )
         user_data = cur.fetchone()
@@ -115,6 +115,7 @@ class LoginWindow:
 
         if user_data:
             self.app.current_business_type = user_data["business_type"]
+            self.app.current_sub_business_type = user_data["sub_business_type"]
             self.app.current_user_role = user_data["role"]
             self.app.current_username = username  # Store the current username
             self.master.destroy()

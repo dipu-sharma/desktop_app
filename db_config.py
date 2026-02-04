@@ -1,18 +1,13 @@
 import sqlite3
 import configparser
 import os
+from typing import List, Dict, Any, Tuple, Callable
 
 DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'ds_app.db'))
 
 def get_connection():
-    # config = configparser.ConfigParser()
-    # config.read('config.ini')
-    # password = config['database']['password']
-
     conn = sqlite3.connect(DB_FILE)
-    # conn.execute(f"PRAGMA key = '{password}';") # Removed as it's not an encrypted DB
     conn.row_factory = sqlite3.Row
-    # Enable FK constraints for SQLite
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
@@ -21,11 +16,22 @@ def get_backup_password():
     config.read('config.ini')
     return config['backup']['password']
 
-def init_db():
-    conn = get_connection()
-    cur = conn.cursor()
+def _get_db_version(cur: sqlite3.Cursor) -> int:
+    cur.execute("CREATE TABLE IF NOT EXISTS schema_version (id INTEGER PRIMARY KEY DEFAULT 1, version INTEGER DEFAULT 0);")
+    cur.execute("INSERT OR IGNORE INTO schema_version (id, version) VALUES (1, 0);")
+    cur.execute("SELECT version FROM schema_version WHERE id = 1;")
+    version = cur.fetchone()['version']
+    return version
 
-    # Business Types
+def _set_db_version(cur: sqlite3.Cursor, version: int):
+    cur.execute("UPDATE schema_version SET version = ? WHERE id = 1;", (version,))
+
+# --- Migration Functions ---
+
+def migration_v1_initial_schema(cur: sqlite3.Cursor):
+    """Initial schema creation including all tables and columns up to business_type."""
+    print("Applying migration v1: Initial schema creation...")
+
     cur.execute("""
     CREATE TABLE IF NOT EXISTS business_types (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,13 +39,10 @@ def init_db():
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     )
     """)
-
-    # Insert default business types
-    default_businesses = ["Grocery Store", "Clothes", "Pharma", "Restaurant", "Bakery Store"]
+    default_businesses = ["Grocery Store", "Clothes", "Pharma", "Restaurant", "Bakery Store", "Retail Shop"]
     for business in default_businesses:
         cur.execute("INSERT OR IGNORE INTO business_types (name) VALUES (?)", (business,))
 
-    # Categories
     cur.execute("""
     CREATE TABLE IF NOT EXISTS categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,15 +53,7 @@ def init_db():
         FOREIGN KEY (parent_id) REFERENCES categories(id)
     )
     """)
-    # Add parent_id to categories table if not exists
-    cur.execute("PRAGMA table_info(categories);")
-    columns = cur.fetchall()
-    if not any(col[1] == 'parent_id' for col in columns):
-        cur.execute("ALTER TABLE categories ADD COLUMN parent_id INTEGER;")
-        cur.execute("CREATE INDEX idx_parent_id ON categories (parent_id);") # Add index for FK
 
-
-    # UNITS
     cur.execute("""
     CREATE TABLE IF NOT EXISTS units (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,7 +63,6 @@ def init_db():
     )
     """)
 
-    # Taxes
     cur.execute("""
     CREATE TABLE IF NOT EXISTS taxes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,7 +74,6 @@ def init_db():
     )
     """)
 
-    # Medicines / Products
     cur.execute("""
     CREATE TABLE IF NOT EXISTS products (
         id TEXT PRIMARY KEY,
@@ -104,21 +97,7 @@ def init_db():
         FOREIGN KEY (business_type) REFERENCES business_types(name)
     )
     """)
-    # Add new columns to products table if not exists
-    cur.execute("PRAGMA table_info(products);")
-    columns = cur.fetchall()
-    if not any(col[1] == 'hsn_number' for col in columns):
-        cur.execute("ALTER TABLE products ADD COLUMN hsn_number TEXT;")
-    if not any(col[1] == 'packaging' for col in columns):
-        cur.execute("ALTER TABLE products ADD COLUMN packaging TEXT;")
-    if not any(col[1] == 'prescription_required' for col in columns):
-        cur.execute("ALTER TABLE products ADD COLUMN prescription_required INTEGER;") # NULL is allowed
-    if not any(col[1] == 'tax_id' for col in columns):
-        cur.execute("ALTER TABLE products ADD COLUMN tax_id INTEGER;") # NULL is allowed
-        cur.execute("CREATE INDEX idx_tax_id ON products (tax_id);") # Add index for FK
 
-
-    # Inventory / Stock
     cur.execute("""
     CREATE TABLE IF NOT EXISTS inventory (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,7 +110,6 @@ def init_db():
     )
     """)
 
-    # Customers / Patients
     cur.execute("""
     CREATE TABLE IF NOT EXISTS customers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,7 +124,6 @@ def init_db():
     )
     """)
 
-    # Suppliers
     cur.execute("""
     CREATE TABLE IF NOT EXISTS suppliers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,7 +136,6 @@ def init_db():
     )
     """)
 
-    # Purchases (stock in)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS purchases (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -171,7 +147,6 @@ def init_db():
     )
     """)
 
-    # Purchase Items
     cur.execute("""
     CREATE TABLE IF NOT EXISTS purchase_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -184,13 +159,6 @@ def init_db():
     )
     """)
 
-    # Check if product_id column exists in purchase_items, add if not
-    cur.execute("PRAGMA table_info(purchase_items);")
-    columns = cur.fetchall()
-    if not any(col[1] == 'product_id' for col in columns):
-        cur.execute("ALTER TABLE purchase_items ADD COLUMN product_id TEXT;")
-
-    # Bills (sales header)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS bills (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -202,7 +170,6 @@ def init_db():
     )
     """)
 
-    # Bill Items (sales details)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS bill_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,20 +182,18 @@ def init_db():
     )
     """)
 
-    # Payments
     cur.execute("""
     CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         bill_id INTEGER NOT NULL,
         amount REAL NOT NULL,
-        method TEXT NOT NULL,  -- cash, card, upi, insurance
+        method TEXT NOT NULL,
         payment_date TEXT NOT NULL DEFAULT (datetime('now','localtime')),
         reference TEXT,
         FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE
     )
     """)
 
-    # Doctors
     cur.execute("""
     CREATE TABLE IF NOT EXISTS doctors (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -239,7 +204,6 @@ def init_db():
     )
     """)
 
-    # Prescriptions
     cur.execute("""
     CREATE TABLE IF NOT EXISTS prescriptions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,7 +216,6 @@ def init_db():
     )
     """)
 
-    # Prescription Items
     cur.execute("""
     CREATE TABLE IF NOT EXISTS prescription_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -265,26 +228,48 @@ def init_db():
     )
     """)
 
-    # Users / Staff
     cur.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
         role TEXT NOT NULL CHECK(role IN ('admin','pharmacist','cashier')),
-        business_type TEXT NOT NULL DEFAULT 'Retail Shop', -- Default business type
+        business_type TEXT NOT NULL DEFAULT 'Retail Shop',
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
         FOREIGN KEY (business_type) REFERENCES business_types(name)
     )
     """)
-    # Add business_type to users table if not exists
+
+def migration_v2_add_sub_business_type_to_users(cur: sqlite3.Cursor):
+    """Adds sub_business_type column to the users table."""
+    print("Applying migration v2: Adding sub_business_type to users table...")
     cur.execute("PRAGMA table_info(users);")
     columns = cur.fetchall()
-    if not any(col[1] == 'business_type' for col in columns):
-        cur.execute("ALTER TABLE users ADD COLUMN business_type TEXT NOT NULL DEFAULT 'Retail Shop';")
-        cur.execute("CREATE INDEX idx_user_business_type ON users (business_type);") # Add index for FK
-        cur.execute("UPDATE users SET business_type = 'Retail Shop' WHERE business_type IS NULL;") # Set default for existing users
+    if not any(col[1] == 'sub_business_type' for col in columns):
+        cur.execute("ALTER TABLE users ADD COLUMN sub_business_type TEXT NOT NULL DEFAULT 'Retail';")
+        # For existing data, set the default
+        cur.execute("UPDATE users SET sub_business_type = 'Retail' WHERE sub_business_type IS NULL;")
 
+
+# Define migration steps in order
+_migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
+    (1, migration_v1_initial_schema),
+    (2, migration_v2_add_sub_business_type_to_users),
+]
+
+def init_db():
+    conn = get_connection()
+    cur = conn.cursor()
+
+    db_version = _get_db_version(cur)
+    print(f"Current database version: {db_version}")
+
+    for version_num, migrate_func in _migrations:
+        if version_num > db_version:
+            migrate_func(cur)
+            _set_db_version(cur, version_num)
+            db_version = version_num # Update current version after each migration
+            conn.commit() # Commit after each migration
 
     conn.commit()
     conn.close()

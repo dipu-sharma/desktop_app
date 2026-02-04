@@ -1,4 +1,4 @@
-# modules/products.py
+# app/products.py
 #!/usr/bin/env python3
 import faulthandler
 faulthandler.enable()
