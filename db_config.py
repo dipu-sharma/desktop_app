@@ -2,7 +2,7 @@ import sqlite3
 import configparser
 import os
 
-DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'medicines.db'))
+DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'ds_app.db'))
 
 def get_connection():
     # config = configparser.ConfigParser()
@@ -44,16 +44,37 @@ def init_db():
     CREATE TABLE IF NOT EXISTS categories (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        parent_id INTEGER,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (parent_id) REFERENCES categories(id)
     )
     """)
+    # Add parent_id to categories table if not exists
+    cur.execute("PRAGMA table_info(categories);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'parent_id' for col in columns):
+        cur.execute("ALTER TABLE categories ADD COLUMN parent_id INTEGER;")
+        cur.execute("CREATE INDEX idx_parent_id ON categories (parent_id);") # Add index for FK
+
 
     # UNITS
     cur.execute("""
     CREATE TABLE IF NOT EXISTS units (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+    """)
+
+    # Taxes
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS taxes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        rate REAL NOT NULL,
+        description TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     )
@@ -67,6 +88,10 @@ def init_db():
         category TEXT NOT NULL DEFAULT 'General',
         manufacturer TEXT,
         batch_number TEXT,
+        hsn_number TEXT,
+        packaging TEXT,
+        prescription_required INTEGER,
+        tax_id INTEGER,
         product_mrp REAL NOT NULL DEFAULT 0,
         product_price REAL NOT NULL DEFAULT 0,
         product_unit_price REAL NOT NULL DEFAULT 0,
@@ -79,6 +104,19 @@ def init_db():
         FOREIGN KEY (business_type) REFERENCES business_types(name)
     )
     """)
+    # Add new columns to products table if not exists
+    cur.execute("PRAGMA table_info(products);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'hsn_number' for col in columns):
+        cur.execute("ALTER TABLE products ADD COLUMN hsn_number TEXT;")
+    if not any(col[1] == 'packaging' for col in columns):
+        cur.execute("ALTER TABLE products ADD COLUMN packaging TEXT;")
+    if not any(col[1] == 'prescription_required' for col in columns):
+        cur.execute("ALTER TABLE products ADD COLUMN prescription_required INTEGER;") # NULL is allowed
+    if not any(col[1] == 'tax_id' for col in columns):
+        cur.execute("ALTER TABLE products ADD COLUMN tax_id INTEGER;") # NULL is allowed
+        cur.execute("CREATE INDEX idx_tax_id ON products (tax_id);") # Add index for FK
+
 
     # Inventory / Stock
     cur.execute("""
@@ -234,9 +272,19 @@ def init_db():
         username TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
         role TEXT NOT NULL CHECK(role IN ('admin','pharmacist','cashier')),
-        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+        business_type TEXT NOT NULL DEFAULT 'Retail Shop', -- Default business type
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (business_type) REFERENCES business_types(name)
     )
     """)
+    # Add business_type to users table if not exists
+    cur.execute("PRAGMA table_info(users);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'business_type' for col in columns):
+        cur.execute("ALTER TABLE users ADD COLUMN business_type TEXT NOT NULL DEFAULT 'Retail Shop';")
+        cur.execute("CREATE INDEX idx_user_business_type ON users (business_type);") # Add index for FK
+        cur.execute("UPDATE users SET business_type = 'Retail Shop' WHERE business_type IS NULL;") # Set default for existing users
+
 
     conn.commit()
     conn.close()

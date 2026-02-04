@@ -1,5 +1,7 @@
 import customtkinter as ctk
 from tkinter import messagebox
+from db_config import get_connection
+from utils import center_toplevel_window # New import
 
 
 class LoginWindow:
@@ -7,7 +9,7 @@ class LoginWindow:
         self.master = master
         self.app = app
         self.master.title("DS_APP - Login")
-        self.center_window(500, 600)   # ⬅️ Center window
+        center_toplevel_window(self.master, 500, 600) # Use utility function
         self.master.resizable(False, False)
         self.master.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -21,13 +23,7 @@ class LoginWindow:
         # Build UI
         self.setup_ui()
 
-    def center_window(self, w, h):
-        """Center the window on the screen"""
-        screen_w = self.master.winfo_screenwidth()
-        screen_h = self.master.winfo_screenheight()
-        x = int((screen_w / 2) - (w / 2))
-        y = int((screen_h / 2) - (h / 2))
-        self.master.geometry(f"{w}x{h}+{x}+{y}")
+
 
     def setup_ui(self):
         # Main frame (login card)
@@ -84,11 +80,27 @@ class LoginWindow:
     def login(self):
         username = self.username_entry.get()
         password = self.password_entry.get()
-        if username == "admin" and password == "admin123":
+
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT business_type FROM users WHERE username = ? AND password = ?", (username, password))
+        user_data = cur.fetchone()
+        conn.close()
+
+        if user_data:
+            self.app.current_business_type = user_data["business_type"]
             self.master.destroy()
-            self.app.show_main_window()
+            self.app.show_main_window(self.app.current_business_type)
         else:
-            messagebox.showerror("Error", "Invalid credentials")
+            # Login failed
+            response = messagebox.askyesno("Login Failed", 
+                                           "Invalid username or password. Do you want to register a new user?",
+                                           icon='error')
+            if response:
+                self.master.destroy() # Close login window
+                self.app.show_register_window() # Open registration window
+            else:
+                pass # User chose not to register, stay on login page
     def on_close(self):
         self.app.root.quit()
         self.app.root.destroy()

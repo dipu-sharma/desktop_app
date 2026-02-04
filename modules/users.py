@@ -1,6 +1,4 @@
-import tkinter as tk
-from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query
+from utils import fetch_all, execute_query, center_toplevel_window
 
 class UsersWindow:
     def __init__(self, root, app):
@@ -51,7 +49,10 @@ class UsersWindow:
             row = fetch_all("SELECT * FROM users WHERE id = ?", (uid,))
             if row: data.update(row[0]); data["password"] = ""
 
-        win = tk.Toplevel(self.root); win.title("User"); frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
+        win = tk.Toplevel(self.root)
+        win.title("User")
+        center_toplevel_window(win, 350, 200) # Center the dialog
+        frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
         ttk.Label(frm, text="Username").grid(row=0, column=0, sticky="w"); u=tk.StringVar(value=data["username"]); ttk.Entry(frm, textvariable=u).grid(row=0, column=1, sticky="ew", padx=6)
         ttk.Label(frm, text="Password").grid(row=1, column=0, sticky="w"); p=tk.StringVar(value=data["password"]); ttk.Entry(frm, show="*", textvariable=p).grid(row=1, column=1, sticky="ew", padx=6)
         ttk.Label(frm, text="Role").grid(row=2, column=0, sticky="w"); r=tk.StringVar(value=data["role"]); ttk.Combobox(frm, textvariable=r, state="readonly", values=["admin","pharmacist","cashier"]).grid(row=2, column=1, sticky="ew", padx=6)

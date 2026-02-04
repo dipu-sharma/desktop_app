@@ -61,15 +61,21 @@ class MainWindow:
         bar = ctk.CTkFrame(self.master, fg_color="white")
         bar.pack(fill="x", padx=20, pady=5)
 
-        second_buttons = [
+        second_buttons_data = [
             ("👥 Customers", self.app.show_customers_window),
             ("🏢 Suppliers", self.app.show_suppliers_window),
             ("🛒 Purchases", self.app.show_purchases_window),
-            ("📜 Prescriptions", self.app.show_prescriptions_window),
             ("💳 Payments", self.app.show_payments_window),
             ("👤 Users", self.app.show_users_window),
         ]
-        for text, command in second_buttons:
+
+        # Conditionally add Prescriptions button
+        current_business_type = getattr(self.app, 'current_business_type', "Retail Shop") # Default for safety
+
+        if current_business_type == "Retail Shop" or current_business_type == "Pharma":
+            second_buttons_data.insert(3, ("📜 Prescriptions", self.app.show_prescriptions_window)) # Insert at specific index
+
+        for text, command in second_buttons_data:
             ctk.CTkButton(bar, text=text, command=command).pack(side="left", padx=4)
 
         # ===== Content =====

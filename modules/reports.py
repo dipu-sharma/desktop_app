@@ -1,13 +1,15 @@
 from tkinter import ttk, messagebox, scrolledtext
 from tkinter import font as tkfont
 from datetime import datetime, timedelta
+from utils import center_toplevel_window # New import
+
 
 class ReportsWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
         self.master.title("Reports & Analytics")
-        self.master.geometry("900x600")
+        center_toplevel_window(self.master, 900, 600) # Use utility function
         self.master.configure(bg='#f5f5f5')
         
         self.setup_ui()

@@ -1,6 +1,4 @@
-import tkinter as tk
-from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query
+from utils import fetch_all, execute_query, center_toplevel_window
 
 class PrescriptionsWindow:
     def __init__(self, root, app):
@@ -47,7 +45,9 @@ class PrescriptionsWindow:
     def add_item_dialog(self):
         if not self.products:
             return messagebox.showinfo("Prescriptions", "No products available.")
-        win = tk.Toplevel(self.root); win.title("Add RX Item")
+        win = tk.Toplevel(self.root)
+        win.title("Add RX Item")
+        center_toplevel_window(win, 400, 250) # Center the dialog
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
 
         ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")

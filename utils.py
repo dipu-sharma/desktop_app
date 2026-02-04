@@ -1,3 +1,4 @@
+import tkinter as tk # New Import
 from db_config import get_connection
 from typing import Iterable, Optional, Sequence, Any, Dict, Union, List
 
@@ -166,3 +167,13 @@ def search_products(term: str) -> Iterable[Dict]:
         ORDER BY name ASC
         LIMIT 100
     """, (like_term, like_term, like_term, like_term, like_term, like_term))
+
+def center_toplevel_window(window, width, height):
+    """Center a Tkinter Toplevel window on the screen."""
+    window.update_idletasks() # Ensure window dimensions are updated
+    screen_w = window.winfo_screenwidth()
+    screen_h = window.winfo_screenheight()
+    x = int((screen_w / 2) - (width / 2))
+    y = int((screen_h / 2) - (height / 2))
+    window.geometry(f"{width}x{height}+{x}+{y}")
+

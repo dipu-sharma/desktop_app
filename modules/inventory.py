@@ -3,12 +3,15 @@ from tkinter import ttk, messagebox, simpledialog, filedialog
 from tkinter import font as tkfont
 import csv
 
+from utils import center_toplevel_window # New import
+
+
 class InventoryWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
         self.master.title("Inventory Management")
-        self.master.geometry("950x600")
+        center_toplevel_window(self.master, 950, 600) # Use utility function
         self.master.configure(bg='#f5f5f5')
 
         self.inventory = [

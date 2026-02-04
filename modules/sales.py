@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 from tkinter import font as tkfont
 from datetime import datetime, timedelta
-
+from utils import fetch_all, center_toplevel_window # New import
 
 
 class SalesWindow:
@@ -10,7 +10,7 @@ class SalesWindow:
         self.master = master
         self.app = app
         self.master.title("Sales Management")
-        self.master.geometry("900x600")
+        center_toplevel_window(self.master, 900, 600) # Use utility function
         self.master.configure(bg='#f5f5f5')
         
         self.setup_ui()
@@ -68,7 +68,14 @@ class SalesWindow:
         ttk.Label(form_frame, text="Product:").grid(row=4, column=0, padx=5, pady=5, sticky='e')
         product_combo = ttk.Combobox(form_frame, width=27, state='readonly')
         product_combo.grid(row=4, column=1, padx=5, pady=5, sticky='w')
-        product_combo['values'] = ('Product 1', 'Product 2', 'Product 3', 'Product 4', 'Product 5')
+
+        products = fetch_all("SELECT id, name, product_price FROM products ORDER BY name")
+        self.product_data = {f"{p['id']} - {p['name']}": p for p in products}
+        product_names = list(self.product_data.keys())
+
+        product_combo['values'] = product_names
+        product_combo.bind("<<ComboboxSelected>>", lambda event: self._update_price(product_combo, price_entry))
+
         
         ttk.Label(form_frame, text="Quantity:").grid(row=5, column=0, padx=5, pady=5, sticky='e')
         quantity_spin = ttk.Spinbox(form_frame, from_=1, to=100, width=10)
@@ -164,14 +171,18 @@ class SalesWindow:
         tree.pack(side='left', fill='both', expand=True)
         scrollbar.pack(side='right', fill='y')
         
-        # Sample data
-        sales = [
-            ('S1001', '2024-03-15', 'John Doe', '3', '$42.50'),
-            ('S1002', '2024-03-15', 'Jane Smith', '2', '$28.75'),
-            ('S1003', '2024-03-14', 'Robert Johnson', '5', '$89.20'),
-            ('S1004', '2024-03-14', 'Sarah Wilson', '1', '2.50'),
-            ('S1005', '2024-03-13', 'Michael Brown', '4', '$64.30'),
-        ]
-        
-        for sale in sales:
-            tree.insert('', 'end', values=sale)
+
+            
+    def _update_price(self, product_combo, price_entry):
+        selected_product_name = product_combo.get()
+        if selected_product_name in self.product_data:
+            product = self.product_data[selected_product_name]
+            price_entry.configure(state='normal')
+            price_entry.delete(0, tk.END)
+            price_entry.insert(0, f"${product['product_price']:.2f}")
+            price_entry.configure(state='readonly')
+        else:
+            price_entry.configure(state='normal')
+            price_entry.delete(0, tk.END)
+            price_entry.insert(0, "$0.00")
+            price_entry.configure(state='readonly')

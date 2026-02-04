@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, create_purchase, format_currency
+from utils import fetch_all, create_purchase, format_currency, center_toplevel_window
 
 class PurchasesWindow:
     def __init__(self, root, app):
@@ -50,7 +50,9 @@ class PurchasesWindow:
         if not products:
             return messagebox.showinfo("Purchases", "No products found. Add products first.")
 
-        win = tk.Toplevel(self.root); win.title("Add Item")
+        win = tk.Toplevel(self.root)
+        win.title("Add Item")
+        center_toplevel_window(win, 400, 250) # Center the dialog
         frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
 
         ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")
