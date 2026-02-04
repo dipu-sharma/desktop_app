@@ -15,3 +15,5 @@ temp.py
 # Ignore log files, temporary files, and backup files  
 *.swp
 config.ini
+*.db
+ds_app.db

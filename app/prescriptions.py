@@ -1,11 +1,14 @@
-from utils import fetch_all, execute_query
+import tkinter as tk
+from tkinter import ttk
+from tkinter import messagebox
+from utils import fetch_all, execute_query, center_toplevel_window
 
 class PrescriptionsWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Prescriptions")
-        self.root.geometry("900x540")
+        center_toplevel_window(self.root, 900, 540)
 
         header = ttk.Frame(root, padding=8); header.pack(fill=tk.X)
         ttk.Label(header, text="Customer:").pack(side=tk.LEFT)

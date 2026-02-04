@@ -1,13 +1,13 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query, get_last_bill, get_customer_bills, format_currency
+from utils import fetch_all, execute_query, get_last_bill, get_customer_bills, format_currency, center_toplevel_window
 
 class CustomersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Customers")
-        self.root.geometry("900x520")
+        center_toplevel_window(self.root, 900, 520)
 
         # Left: list + actions
         left = ttk.Frame(root, padding=8)

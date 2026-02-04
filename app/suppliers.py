@@ -1,13 +1,13 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query
+from utils import fetch_all, execute_query, center_toplevel_window
 
 class SuppliersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Suppliers")
-        self.root.geometry("750x480")
+        center_toplevel_window(self.root, 750, 480)
 
         top = ttk.Frame(root, padding=8)
         top.pack(fill=tk.BOTH, expand=True)

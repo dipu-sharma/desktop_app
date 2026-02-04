@@ -1,13 +1,13 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, execute_query
+from utils import fetch_all, execute_query, center_toplevel_window
 
 class UsersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Users")
-        self.root.geometry("640x440")
+        center_toplevel_window(self.root, 640, 440)
 
         t = ttk.Frame(root, padding=8); t.pack(fill=tk.BOTH, expand=True)
         bar = ttk.Frame(t); bar.pack(fill=tk.X)

@@ -1,13 +1,13 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, record_payment, format_currency
+from utils import fetch_all, record_payment, format_currency, center_toplevel_window
 
 class PaymentsWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Payments")
-        self.root.geometry("720x420")
+        center_toplevel_window(self.root, 720, 420)
 
         top = ttk.Frame(root, padding=8); top.pack(fill=tk.X)
         ttk.Label(top, text="Bill:").pack(side=tk.LEFT)

@@ -1,11 +1,14 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
+from utils import center_toplevel_window
+
 
 class SettingsWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
         self.master.title("Settings")
+        center_toplevel_window(self.master, 600, 400)
         self.master.protocol("WM_DELETE_WINDOW", self.master.destroy)
         self.setup_ui()
 

@@ -1,13 +1,13 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from utils import fetch_all, create_purchase, format_currency
+from utils import fetch_all, create_purchase, format_currency, center_toplevel_window
 
 class PurchasesWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
         self.root.title("Purchases (Stock In)")
-        self.root.geometry("920x560")
+        center_toplevel_window(self.root, 920, 560)
 
         main = ttk.Frame(root, padding=8); main.pack(fill=tk.BOTH, expand=True)
 

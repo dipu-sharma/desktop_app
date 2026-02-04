@@ -47,12 +47,7 @@ class DS_APP:
         self.current_business_type = business_type # Set the app's business type
         main_win = tk.Toplevel(self.root)
         main_win.protocol("WM_DELETE_WINDOW", self._on_root_close)  # Make closing this window trigger app exit
-        # Center the main window
-        # MainWindow expects its geometry to be set by itself, so we just set initial position here.
-        # MainWindow has geometry("1100x700")
-
-        # from utils import center_toplevel_window # Import here to avoid circular dependency
-        # center_toplevel_window(main_win, 1100, 700) # Assuming default size of MainWindow
+        main_win.attributes('-zoomed', True)
         self.main_window_instance = MainWindow(main_win, self)
 
     def show_products_window(self):
