@@ -1,9 +1,12 @@
-import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog, filedialog
-from tkinter import font as tkfont
+import customtkinter as ctk
+# from tkinter import ttk, simpledialog, filedialog # Removed ttk, simpledialog
+import tkinter.filedialog # Keep filedialog for export_inventory
+from CTkMessagebox import CTkMessagebox
+from customtkinter import CTkFont, CTkInputDialog # Import CTkInputDialog
 import csv
 
-from utils import center_toplevel_window # New import
+from utils import center_toplevel_window
+from custom_widgets import CTKTreeview # Import CTKTreeview
 
 
 class InventoryWindow:
@@ -11,8 +14,8 @@ class InventoryWindow:
         self.master = master
         self.app = app
         self.master.title("Inventory Management")
-        center_toplevel_window(self.master, 950, 600) # Use utility function
-        self.master.configure(bg='#f5f5f5')
+        center_toplevel_window(self.master, 950, 600)
+        self.master.configure(fg_color='#f5f5f5')
 
         self.inventory = [
             ('M001', 'Paracetamol', 'Pain Relief', 120, 20, '✅ In Stock'),
@@ -30,115 +33,124 @@ class InventoryWindow:
 
     def setup_ui(self):
         # --- Header ---
-        header_frame = ttk.Frame(self.master)
+        header_frame = ctk.CTkFrame(self.master, fg_color="transparent")
         header_frame.pack(fill='x', padx=20, pady=10)
 
-        ttk.Label(
+        ctk.CTkLabel(
             header_frame,
             text="💊 Inventory Management",
-            font=tkfont.Font(family="Helvetica", size=18, weight="bold"),
+            font=CTkFont(family="Helvetica", size=18, weight="bold"),
         ).pack(side='left')
 
-        ttk.Button(header_frame, text="Back to Main", command=self.master.destroy).pack(side='right')
+        ctk.CTkButton(header_frame, text="Back to Main", command=self.master.destroy).pack(side='right')
 
         # --- Treeview ---
-        tree_frame = ttk.Frame(self.master)
+        tree_frame = ctk.CTkFrame(self.master)
         tree_frame.pack(fill='both', expand=True, padx=20, pady=10)
 
         columns = ('id', 'name', 'category', 'stock', 'min_stock', 'status')
-        self.tree = ttk.Treeview(tree_frame, columns=columns, show='headings', height=15)
-
-        for col in columns:
-            self.tree.heading(col, text=col.title())
-
-        self.tree.column('id', width=70, anchor='center')
-        self.tree.column('name', width=220)
-        self.tree.column('category', width=150)
-        self.tree.column('stock', width=110, anchor='center')
-        self.tree.column('min_stock', width=110, anchor='center')
-        self.tree.column('status', width=120, anchor='center')
-
-        scrollbar = ttk.Scrollbar(tree_frame, orient='vertical', command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
-
-        self.tree.pack(side='left', fill='both', expand=True)
-        scrollbar.pack(side='right', fill='y')
-
-        # Style
-        style = ttk.Style()
-        style.configure("Treeview", font=("Arial", 11), rowheight=28)
-        style.configure("Treeview.Heading", font=("Arial", 12, "bold"))
+        # Replaced ttk.Treeview with CTKTreeview
+        self.tree = CTKTreeview(tree_frame, columns=columns, show='headings', height=15)
+        self.tree.pack(fill='both', expand=True)
 
         self.refresh_tree()
 
         # --- Action Buttons ---
-        action_frame = ttk.Frame(self.master)
+        action_frame = ctk.CTkFrame(self.master, fg_color="transparent")
         action_frame.pack(fill='x', padx=20, pady=10)
 
-        ttk.Button(action_frame, text="➕ Add New Item", command=self.add_item).pack(side='left', padx=5)
-        ttk.Button(action_frame, text="✏️ Update Stock", command=self.update_stock).pack(side='left', padx=5)
-        ttk.Button(action_frame, text="📤 Export Inventory", command=self.export_inventory).pack(side='right', padx=5)
+        ctk.CTkButton(action_frame, text="➕ Add New Item", command=self.add_item).pack(side='left', padx=5)
+        ctk.CTkButton(action_frame, text="✏️ Update Stock", command=self.update_stock).pack(side='left', padx=5)
+        ctk.CTkButton(action_frame, text="📤 Export Inventory", command=self.export_inventory).pack(side='right', padx=5)
 
     def refresh_tree(self):
         """Refresh TreeView with current inventory"""
-        for row in self.tree.get_children():
-            self.tree.delete(row)
-
+        self.tree._data = [] # Clear internal data
+        
         for item in self.inventory:
-            tag = "low" if "⚠️" in item[5] else "ok"
-            self.tree.insert('', 'end', values=item, tags=(tag,))
+            self.tree.insert('', 'end', values=item)
 
-        # Color coding
-        self.tree.tag_configure("low", background="#ffe6e6", foreground="#e74c3c")
-        self.tree.tag_configure("ok", background="#eaffea", foreground="#2ecc71")
+        self.tree.refresh_view() # Refresh after inserting all rows
+        # CTKTreeview does not support tags like ttk.Treeview for background/foreground coloring
+        # For custom coloring, you would need to modify the CTKTreeview class or apply directly to CTkLabels
 
     def add_item(self):
         """Add new inventory item"""
-        id_ = simpledialog.askstring("Add Item", "Enter Item ID:")
-        if not id_:
-            return
-        name = simpledialog.askstring("Add Item", "Enter Medicine Name:")
-        category = simpledialog.askstring("Add Item", "Enter Category:")
+        id_dialog = CTkInputDialog(text="Enter Item ID:", title="Add Item")
+        id_ = id_dialog.get_input()
+        if not id_: return
+
+        name_dialog = CTkInputDialog(text="Enter Medicine Name:", title="Add Item")
+        name = name_dialog.get_input()
+        if not name: return
+
+        category_dialog = CTkInputDialog(text="Enter Category:", title="Add Item")
+        category = category_dialog.get_input()
+        if not category: return
+
+        stock_dialog = CTkInputDialog(text="Enter Stock Quantity:", title="Add Item")
+        stock_str = stock_dialog.get_input()
+        if not stock_str: return
         try:
-            stock = int(simpledialog.askstring("Add Item", "Enter Stock Quantity:"))
-            min_stock = int(simpledialog.askstring("Add Item", "Enter Minimum Stock:"))
-        except (ValueError, TypeError):
-            messagebox.showerror("Error", "Invalid stock or minimum stock value")
+            stock = int(stock_str)
+        except ValueError:
+            CTkMessagebox(title="Error", message="Invalid stock quantity", icon="cancel")
+            return
+
+        min_stock_dialog = CTkInputDialog(text="Enter Minimum Stock:", title="Add Item")
+        min_stock_str = min_stock_dialog.get_input()
+        if not min_stock_str: return
+        try:
+            min_stock = int(min_stock_str)
+        except ValueError:
+            CTkMessagebox(title="Error", message="Invalid minimum stock quantity", icon="cancel")
             return
 
         status = "⚠️ Low Stock" if stock < min_stock else "✅ In Stock"
         self.inventory.append((id_, name, category, stock, min_stock, status))
         self.refresh_tree()
+        CTkMessagebox(title="Item Added", message=f"Item {name} added to inventory.")
 
     def update_stock(self):
         """Update stock for selected item"""
-        selected = self.tree.selection()
-        if not selected:
-            messagebox.showwarning("Update Stock", "Please select an item first.")
+        selected_indices = self.tree.selection()
+        if not selected_indices:
+            CTkMessagebox(title="Update Stock", message="Please select an item first.", icon="warning")
             return
 
-        item_values = self.tree.item(selected[0], 'values')
-        new_stock = simpledialog.askinteger("Update Stock", f"Enter new stock for {item_values[1]}:", initialvalue=item_values[3])
+        # CTKTreeview selection returns index
+        selected_row_index = selected_indices[0]
+        item_values = self.tree.item(selected_row_index, 'values') # Get current values
 
-        if new_stock is not None:
-            min_stock = int(item_values[4])
-            status = "⚠️ Low Stock" if new_stock < min_stock else "✅ In Stock"
+        initial_stock = item_values[3] # Stock is at index 3
+        new_stock_dialog = CTkInputDialog(text=f"Enter new stock for {item_values[1]}:", 
+                                          title="Update Stock", initial_value=str(initial_stock))
+        new_stock_str = new_stock_dialog.get_input()
 
-            # Update inventory list
-            for i, item in enumerate(self.inventory):
-                if item[0] == item_values[0]:
-                    self.inventory[i] = (item[0], item[1], item[2], new_stock, min_stock, status)
-                    break
-            self.refresh_tree()
+        if new_stock_str is not None:
+            try:
+                new_stock = int(new_stock_str)
+                min_stock = int(item_values[4]) # Min stock is at index 4
+                status = "⚠️ Low Stock" if new_stock < min_stock else "✅ In Stock"
+
+                # Update inventory list (assuming item_values[0] is the unique ID)
+                for i, item in enumerate(self.inventory):
+                    if item[0] == item_values[0]: # Match by ID
+                        self.inventory[i] = (item[0], item[1], item[2], new_stock, min_stock, status)
+                        break
+                self.refresh_tree()
+                CTkMessagebox(title="Stock Updated", message=f"Stock for {item_values[1]} updated to {new_stock}.")
+            except ValueError:
+                CTkMessagebox(title="Error", message="Invalid stock value entered.", icon="cancel")
 
     def export_inventory(self):
         """Export inventory data to CSV"""
-        file_path = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV Files","*.csv")])
+        file_path = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV Files","*.csv")])
         if file_path:
             with open(file_path, "w", newline="") as f:
                 writer = csv.writer(f)
                 writer.writerow(["ID", "Name", "Category", "Stock", "Min Stock", "Status"])
                 for row in self.inventory:
                     writer.writerow(row)
-            messagebox.showinfo("Export Successful", f"Inventory exported to {file_path}")
+            CTkMessagebox(title="Export Successful", message=f"Inventory exported to {file_path}")
 

@@ -1,5 +1,5 @@
 import customtkinter as ctk
-from tkinter import messagebox
+from CTkMessagebox import CTkMessagebox
 from db_config import get_connection
 from utils import fetch_all, execute_query, center_toplevel_window # New import
 
@@ -82,19 +82,19 @@ class RegisterWindow:
         sub_business_type = self.sub_business_type_var.get()
 
         if not username or not password or not confirm_password:
-            messagebox.showerror("Registration Error", "All fields are required.")
+            CTkMessagebox(title="Registration Error", message="All fields are required.", icon="cancel")
             return
 
         if password != confirm_password:
-            messagebox.showerror("Registration Error", "Passwords do not match.")
+            CTkMessagebox(title="Registration Error", message="Passwords do not match.", icon="cancel")
             return
         
         if not business_type:
-            messagebox.showerror("Registration Error", "Business Type is required.")
+            CTkMessagebox(title="Registration Error", message="Business Type is required.", icon="cancel")
             return
 
         if not sub_business_type:
-            messagebox.showerror("Registration Error", "Sub Business Type is required.")
+            CTkMessagebox(title="Registration Error", message="Sub Business Type is required.", icon="cancel")
             return
 
         conn = get_connection()
@@ -104,17 +104,17 @@ class RegisterWindow:
             # Check if username already exists
             cur.execute("SELECT id FROM users WHERE username = ?", (username,))
             if cur.fetchone():
-                messagebox.showerror("Registration Error", "Username already exists.")
+                CTkMessagebox(title="Registration Error", message="Username already exists.", icon="cancel")
                 return
 
             execute_query(
                 "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
                 (username, password, role, business_type, sub_business_type)
             )
-            messagebox.showinfo("Success", "User registered successfully!")
+            CTkMessagebox(title="Success", message="User registered successfully!")
             self.master.destroy() # Close registration window
             self.app.show_login_window() # Show login window again
         except Exception as e:
-            messagebox.showerror("Database Error", f"Failed to register user: {e}")
+            CTkMessagebox(title="Database Error", message=f"Failed to register user: {e}", icon="cancel")
         finally:
             conn.close()

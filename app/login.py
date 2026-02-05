@@ -1,5 +1,5 @@
 import customtkinter as ctk
-from tkinter import messagebox
+from CTkMessagebox import CTkMessagebox
 from db_config import get_connection
 from utils import center_toplevel_window  # New import
 
@@ -91,7 +91,7 @@ class LoginWindow:
         )
         forgot.grid(row=8, column=0, pady=(5, 10))
         forgot.bind(
-            "<Button-1>", lambda e: messagebox.showinfo("Info", "Please contact admin.")
+            "<Button-1>", lambda e: CTkMessagebox(title="Info", message="Please contact admin.")
         )
 
     def toggle_password(self):
@@ -122,12 +122,14 @@ class LoginWindow:
             self.app.show_main_window(self.app.current_business_type)
         else:
             # Login failed
-            response = messagebox.askyesno(
-                "Login Failed",
-                "Invalid username or password. Do you want to register a new user?",
-                icon="error",
+            msg_box = CTkMessagebox(
+                title="Login Failed",
+                message="Invalid username or password. Do you want to register a new user?",
+                icon="cancel", # CTkMessagebox uses "cancel" for error icon
+                option_1="No",
+                option_2="Yes"
             )
-            if response:
+            if msg_box.get() == "Yes":
                 self.master.destroy()  # Close login window
                 self.app.show_register_window()  # Open registration window
             else:

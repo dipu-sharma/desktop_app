@@ -1,7 +1,8 @@
-import tkinter as tk
-from tkinter import ttk
-from tkinter import messagebox
+import customtkinter as ctk
+# from tkinter import ttk # Removed ttk import
+from CTkMessagebox import CTkMessagebox
 from utils import fetch_all, execute_query, center_toplevel_window
+from custom_widgets import CTKTreeview # Import CTKTreeview
 
 class PrescriptionsWindow:
     def __init__(self, root, app):
@@ -10,98 +11,132 @@ class PrescriptionsWindow:
         self.root.title("Prescriptions")
         center_toplevel_window(self.root, 900, 540)
 
-        header = ttk.Frame(root, padding=8); header.pack(fill=tk.X)
-        ttk.Label(header, text="Customer:").pack(side=tk.LEFT)
-        self.customer_var = tk.StringVar()
-        self.customer_cb = ttk.Combobox(header, textvariable=self.customer_var, state="readonly", width=40)
-        self.customer_cb.pack(side=tk.LEFT, padx=6)
+        header = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent"); header.pack(fill=ctk.X)
+        ctk.CTkLabel(header, text="Customer:").pack(side=ctk.LEFT)
+        # self.customer_var = ctk.StringVar() # No longer needed
+        self.customer_cb = ctk.CTkComboBox(header, state="readonly", width=40, values=[]) # Removed textvariable
+        self.customer_cb.pack(side=ctk.LEFT, padx=6)
 
-        ttk.Label(header, text="Doctor:").pack(side=tk.LEFT)
-        self.doctor_var = tk.StringVar()
-        self.doctor_cb = ttk.Combobox(header, textvariable=self.doctor_var, state="readonly", width=30)
-        self.doctor_cb.pack(side=tk.LEFT, padx=6)
+        ctk.CTkLabel(header, text="Doctor:").pack(side=ctk.LEFT)
+        # self.doctor_var = ctk.StringVar() # No longer needed
+        self.doctor_cb = ctk.CTkComboBox(header, state="readonly", width=30, values=[]) # Removed textvariable
+        self.doctor_cb.pack(side=ctk.LEFT, padx=6)
 
-        ttk.Label(header, text="Notes:").pack(side=tk.LEFT)
-        self.notes_var = tk.StringVar()
-        ttk.Entry(header, textvariable=self.notes_var).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=6)
+        ctk.CTkLabel(header, text="Notes:").pack(side=ctk.LEFT)
+        self.notes_var = ctk.StringVar()
+        ctk.CTkEntry(header, textvariable=self.notes_var).pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=6)
 
-        ttk.Label(root, text="Products (dosage/duration)").pack(anchor="w", padx=8)
-        self.items = ttk.Treeview(root, columns=("product","dosage","duration","mid"), show="headings", height=14)
-        for c,w in (("product",320),("dosage",160),("duration",160),("mid",1)):
-            self.items.heading(c, text=c.capitalize()); self.items.column(c, width=w, stretch=(c!="mid"))
-        self.items.pack(fill=tk.BOTH, expand=True, padx=8)
+        ctk.CTkLabel(root, text="Products (dosage/duration)").pack(anchor="w", padx=8)
+        # Replaced ttk.Treeview with CTKTreeview
+        column_widths = {
+            "product": 320,
+            "dosage": 160,
+            "duration": 160,
+            "mid": 1
+        }
+        self.items = CTKTreeview(root, columns=("product","dosage","duration","mid"), show="headings", height=14, column_widths=column_widths)
+        self.items.pack(fill=ctk.BOTH, expand=True, padx=8)
 
-        btns = ttk.Frame(root, padding=8); btns.pack(fill=tk.X)
-        ttk.Button(btns, text="Add Item", command=self.add_item_dialog).pack(side=tk.LEFT)
-        ttk.Button(btns, text="Remove", command=self.remove_selected).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text="Save Prescription", command=self.save_rx).pack(side=tk.RIGHT)
+        btns = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent"); btns.pack(fill=ctk.X)
+        ctk.CTkButton(btns, text="Add Item", command=self.add_item_dialog).pack(side=ctk.LEFT)
+        ctk.CTkButton(btns, text="Remove", command=self.remove_selected).pack(side=ctk.LEFT, padx=6)
+        ctk.CTkButton(btns, text="Save Prescription", command=self.save_rx).pack(side=ctk.RIGHT)
 
         self.load_refs()
 
     def load_refs(self):
         customers = fetch_all("SELECT id, name FROM customers ORDER BY name")
         doctors = fetch_all("SELECT id, name FROM doctors ORDER BY name")
-        self.customer_cb["values"] = [f"{c['id']} - {c['name']}" for c in customers]
-        self.doctor_cb["values"] = [f"{d['id']} - {d['name']}" for d in doctors]
+        customer_names = [f"{c['id']} - {c['name']}" for c in customers]
+        doctor_names = [f"{d['id']} - {d['name']}" for d in doctors]
+
+        self.customer_cb.configure(values=customer_names)
+        if customer_names:
+            self.customer_cb.set(customer_names[0]) # Set initial value
+
+        self.doctor_cb.configure(values=doctor_names)
+        if doctor_names:
+            self.doctor_cb.set(doctor_names[0]) # Set initial value
+        
         self.products = fetch_all("SELECT id, name FROM products ORDER BY name")
 
     def add_item_dialog(self):
         if not self.products:
-            return messagebox.showinfo("Prescriptions", "No products available.")
-        win = tk.Toplevel(self.root)
+            return CTkMessagebox(title="Prescriptions", message="No products available.")
+        win = ctk.CTkToplevel(self.root)
         win.title("Add RX Item")
-        frm = ttk.Frame(win, padding=8); frm.pack(fill=tk.BOTH, expand=True)
+        frm = ctk.CTkFrame(win, fg_color="transparent"); frm.pack(fill=ctk.BOTH, expand=True)
 
-        ttk.Label(frm, text="Product:").grid(row=0, column=0, sticky="w")
-        med_var = tk.StringVar()
-        med_cb = ttk.Combobox(frm, textvariable=med_var, state="readonly", width=40,
-                              values=[f"{m['id']} - {m['name']}" for m in self.products])
+        ctk.CTkLabel(frm, text="Product:").grid(row=0, column=0, sticky="w")
+        # med_var = ctk.StringVar() # No longer needed
+        product_options = [f"{m['id']} - {m['name']}" for m in self.products]
+        med_cb = ctk.CTkComboBox(frm, state="readonly", width=40,
+                              values=product_options) # Removed textvariable
+        if product_options:
+            med_cb.set(product_options[0]) # Set initial value
         med_cb.grid(row=0, column=1, sticky="ew", padx=6)
 
-        ttk.Label(frm, text="Dosage:").grid(row=1, column=0, sticky="w")
-        dose_var = tk.StringVar(); ttk.Entry(frm, textvariable=dose_var).grid(row=1, column=1, sticky="ew", padx=6)
+        ctk.CTkLabel(frm, text="Dosage:").grid(row=1, column=0, sticky="w")
+        dose_var = ctk.StringVar(); ctk.CTkEntry(frm, textvariable=dose_var).grid(row=1, column=1, sticky="ew", padx=6)
 
-        ttk.Label(frm, text="Duration:").grid(row=2, column=0, sticky="w")
-        dur_var = tk.StringVar(); ttk.Entry(frm, textvariable=dur_var).grid(row=2, column=1, sticky="ew", padx=6)
+        ctk.CTkLabel(frm, text="Duration:").grid(row=2, column=0, sticky="w")
+        dur_var = ctk.StringVar(); ctk.CTkEntry(frm, textvariable=dur_var).grid(row=2, column=1, sticky="ew", padx=6)
 
         frm.columnconfigure(1, weight=1)
 
         def add():
-            if not med_var.get(): return messagebox.showerror("Validation", "Select product.")
-            mid = med_var.get().split(" - ")[0]
+            # if not med_var.get(): return CTkMessagebox(title="Validation", message="Select product.", icon="cancel")
+            if not med_cb.get(): return CTkMessagebox(title="Validation", message="Select product.", icon="cancel")
+            mid = med_cb.get().split(" - ")[0] # Use med_cb.get()
             name = next((m["name"] for m in self.products if m["id"] == mid), mid)
-            self.items.insert("", tk.END, values=(name, dose_var.get().strip(), dur_var.get().strip(), mid))
+            self.items.insert("", ctk.END, values=(name, dose_var.get().strip(), dur_var.get().strip(), mid))
+            self.items.refresh_view() # Refresh CTKTreeview after insert
             win.destroy()
 
-        btns = ttk.Frame(frm); btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=8)
-        ttk.Button(btns, text="Add", command=add).pack(side=tk.RIGHT, padx=4)
-        ttk.Button(btns, text="Cancel", command=win.destroy).pack(side=tk.RIGHT)
+        btns = ctk.CTkFrame(frm, fg_color="transparent"); btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=8)
+        ctk.CTkButton(btns, text="Add", command=add).pack(side=ctk.RIGHT, padx=4)
+        ctk.CTkButton(btns, text="Cancel", command=win.destroy).pack(side=ctk.RIGHT)
 
     def remove_selected(self):
-        sel = self.items.selection()
-        for s in sel: self.items.delete(s)
+        sel_indices = self.items.selection()
+        if not sel_indices:
+            return # No item selected
+        
+        # Iterate in reverse order to avoid issues with changing indices
+        for index in sorted(sel_indices, reverse=True):
+            self.items.delete(index)
+        
+        self.items.refresh_view() # Refresh after deletion
 
     def save_rx(self):
-        if not self.customer_var.get(): return messagebox.showerror("Validation", "Select customer")
-        cid = int(self.customer_var.get().split(" - ")[0])
+        # if not self.customer_var.get(): return CTkMessagebox(title="Validation", message="Select customer", icon="cancel")
+        if not self.customer_cb.get(): return CTkMessagebox(title="Validation", message="Select customer", icon="cancel")
+        cid = int(self.customer_cb.get().split(" - ")[0]) # Use self.customer_cb.get()
         did = None
-        if self.doctor_var.get():
-            did = int(self.doctor_var.get().split(" - ")[0])
+        # if self.doctor_var.get():
+        if self.doctor_cb.get(): # Use self.doctor_cb.get()
+            did = int(self.doctor_cb.get().split(" - ")[0]) # Use self.doctor_cb.get()
         notes = self.notes_var.get().strip()
 
         rx_id = execute_query("INSERT INTO prescriptions (customer_id, doctor_id, notes) VALUES (?, ?, ?)",
                               (cid, did, notes))
         rows = []
-        for iid in self.items.get_children():
+        # Iterate through the internal data of CTKTreeview
+        for item_values in self.items._data:
+            # Assuming values are (product, dosage, duration, mid)
+            product_id_index = 3 # Index for 'mid'
+            dosage_index = 1 # Index for dosage
+            duration_index = 2 # Index for duration
             rows.append((
-                rx_id, self.items.set(iid, "mid"),
-                self.items.set(iid, "dosage"),
-                self.items.set(iid, "duration")
+                rx_id, item_values[product_id_index],
+                item_values[dosage_index],
+                item_values[duration_index]
             ))
         if rows:
             execute_query("""
                 INSERT INTO prescription_items (prescription_id, product_id, dosage, duration)
                 VALUES (?, ?, ?, ?)
             """, params=rows, many=True)
-        messagebox.showinfo("Prescriptions", f"Saved prescription #{rx_id}")
-        for i in self.items.get_children(): self.items.delete(i)
+        CTkMessagebox(title="Prescriptions", message=f"Saved prescription #{rx_id}")
+        self.items._data = [] # Clear internal data
+        self.items.refresh_view() # Refresh view

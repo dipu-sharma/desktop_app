@@ -1,5 +1,6 @@
-import tkinter as tk
-from tkinter import messagebox, filedialog
+import customtkinter as ctk
+from CTkMessagebox import CTkMessagebox
+from tkinter import filedialog
 import shutil
 from datetime import datetime
 import sqlite3
@@ -25,9 +26,12 @@ from app.register import RegisterWindow
 
 class DS_APP:
     def __init__(self):
+        ctk.set_appearance_mode("System")  # Modes: "System" (default), "Dark", "Light"
+        ctk.set_default_color_theme("blue")  # Themes: "blue" (default), "dark-blue", "green"
+
         init_db()
 
-        self.root = tk.Tk()
+        self.root = ctk.CTk()
         self.root.withdraw()  # hide until login
         self.root.protocol("WM_DELETE_WINDOW", self._on_root_close)
         self.show_login_window()
@@ -39,74 +43,74 @@ class DS_APP:
     # ---------------- Windows ---------------- #
 
     def show_login_window(self):
-        login_win = tk.Toplevel(self.root)
+        login_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(login_win)
         LoginWindow(login_win, self)
 
     def show_main_window(self, business_type):
         self.current_business_type = business_type # Set the app's business type
-        main_win = tk.Toplevel(self.root)
+        main_win = ctk.CTkToplevel(self.root)
         main_win.protocol("WM_DELETE_WINDOW", self._on_root_close)  # Make closing this window trigger app exit
         main_win.attributes('-zoomed', True)
         self.main_window_instance = MainWindow(main_win, self)
 
     def show_products_window(self):
-        products_win = tk.Toplevel(self.root)
+        products_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(products_win)
         ProductsWindow(products_win, self)
 
     def show_sales_window(self):
-        sales_win = tk.Toplevel(self.root)
+        sales_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(sales_win)
         SalesWindow(sales_win, self)
 
     def show_inventory_window(self):
-        inventory_win = tk.Toplevel(self.root)
+        inventory_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(inventory_win)
         InventoryWindow(inventory_win, self)
 
     def show_reports_window(self):
-        reports_win = tk.Toplevel(self.root)
+        reports_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(reports_win)
         ReportsWindow(reports_win, self)
 
     def show_settings_window(self):
-        settings_win = tk.Toplevel(self.root)
+        settings_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(settings_win)
         SettingsWindow(settings_win, self)
 
     def show_customers_window(self):
-        customers_win = tk.Toplevel(self.root)
+        customers_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(customers_win)
         CustomersWindow(customers_win, self)
 
     def show_suppliers_window(self):
-        suppliers_win = tk.Toplevel(self.root)
+        suppliers_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(suppliers_win)
         SuppliersWindow(suppliers_win, self)
 
     def show_purchases_window(self):
-        purchases_win = tk.Toplevel(self.root)
+        purchases_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(purchases_win)
         PurchasesWindow(purchases_win, self)
 
     def show_prescriptions_window(self):
-        prescriptions_win = tk.Toplevel(self.root)
+        prescriptions_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(prescriptions_win)
         PrescriptionsWindow(prescriptions_win, self)
 
     def show_payments_window(self):
-        payments_win = tk.Toplevel(self.root)
+        payments_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(payments_win)
         PaymentsWindow(payments_win, self)
 
     def show_users_window(self):
-        users_win = tk.Toplevel(self.root)
+        users_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(users_win)
         UsersWindow(users_win, self)
 
     def show_register_window(self):
-        register_win = tk.Toplevel(self.root)
+        register_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(register_win)
         RegisterWindow(register_win, self)
 
@@ -115,7 +119,7 @@ class DS_APP:
     def _backup_data(self, dest_path):
         try:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            final_backup_path = f"{dest_path}/medicines_backup_{timestamp}.db"
+            final_backup_path = f"{dest_path}/ds_app_backup_{timestamp}.db"
             temp_encrypted_db_path = f"{dest_path}/temp_encrypted_{timestamp}.db" # Temporary file for encrypted db
 
             # Get the backup password
@@ -148,25 +152,27 @@ class DS_APP:
             # Rename the temporary file to the final backup name
             shutil.move(temp_encrypted_db_path, final_backup_path)
 
-            messagebox.showinfo("Backup", f"Database backed up successfully and encrypted to {final_backup_path}")
+            CTkMessagebox(title="Backup", message=f"Database backed up successfully and encrypted to {final_backup_path}")
             return True
         except Exception as e:
-            messagebox.showerror("Backup Error", f"Failed to backup database: {e}")
+            CTkMessagebox(title="Backup Error", message=f"Failed to backup database: {e}", icon="cancel")
             return False
 
     # ---------------- Close ---------------- #
 
     def _on_root_close(self):
         """Destroy the entire application cleanly with confirmation and optional backup"""
-        if messagebox.askokcancel("Exit", "Are you sure you want to exit the application?"):
-            if messagebox.askyesno("Backup Data", "Do you want to backup your data before exiting?"):
+        msg_box = CTkMessagebox(title="Exit", message="Are you sure you want to exit the application?", option_1="Cancel", option_2="OK")
+        if msg_box.get() == "OK":
+            msg_box = CTkMessagebox(title="Backup Data", message="Do you want to backup your data before exiting?", option_1="No", option_2="Yes")
+            if msg_box.get() == "Yes":
                 backup_dir = filedialog.askdirectory(parent=self.root, title="Select Backup Location")
                 if backup_dir:
                     if self._backup_data(backup_dir):
                         self.root.quit()
                         self.root.destroy()
                 else:
-                    messagebox.showinfo("Backup Cancelled", "Data backup cancelled. Exiting application.")
+                    CTkMessagebox(title="Backup Cancelled", message="Data backup cancelled. Exiting application.")
                     self.root.quit()
                     self.root.destroy()
             else:

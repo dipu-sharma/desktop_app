@@ -1,5 +1,4 @@
-import tkinter as tk
-from tkinter import ttk, messagebox
+import customtkinter as ctk
 from utils import center_toplevel_window
 
 
@@ -14,7 +13,7 @@ class SettingsWindow:
 
     def setup_ui(self):
         # Basic placeholder UI
-        label = ttk.Label(self.master, text="Settings window (content removed)")
+        label = ctk.CTkLabel(self.master, text="Settings window (content removed)")
         label.pack(pady=20)
-        back_btn = ttk.Button(self.master, text="Back to Main", command=self.master.destroy)
+        back_btn = ctk.CTkButton(self.master, text="Back to Main", command=self.master.destroy)
         back_btn.pack(pady=10)

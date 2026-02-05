@@ -4,12 +4,14 @@ import faulthandler
 faulthandler.enable()
 
 import customtkinter as ctk
-from tkinter import ttk, messagebox, filedialog
+import tkinter.filedialog # Keep filedialog for export_csv
+from CTkMessagebox import CTkMessagebox
 import csv
 from datetime import datetime, date
 import re
 
-from utils import execute_query, fetch_one, fetch_all, center_toplevel_window # New import
+from utils import execute_query, fetch_one, fetch_all, center_toplevel_window
+from custom_widgets import CTKTreeview # Import CTKTreeview
 
 
 class ProductsWindow:
@@ -17,7 +19,7 @@ class ProductsWindow:
         self.master = master
         self.app = app
         self.master.title("Product Management")
-        center_toplevel_window(self.master, 1000, 640) # Use utility function
+        center_toplevel_window(self.master, 1000, 640)
         self.master.minsize(900, 560)
         ctk.set_appearance_mode("light")
 
@@ -29,7 +31,7 @@ class ProductsWindow:
             self.seed_if_empty()
             self.load_products()
         except Exception as e:
-            messagebox.showerror("DB Error", f"Failed to initialize products view:\n{e}")
+            CTkMessagebox(title="DB Error", message=f"Failed to initialize products view:\n{e}", icon="cancel")
 
     # -------------------- DB helpers --------------------
     def seed_if_empty(self):
@@ -81,36 +83,19 @@ class ProductsWindow:
         columns = ('id', 'name', 'category', 'manufacturer', 'batch_number', 'hsn_number', 'packaging',
                    'product_mrp', 'product_price', 'product_unit_price', 'packing_size', 'product_unit',
                    'product_expiry', 'prescription_required', 'tax_id')
-        self.tree = ttk.Treeview(container, columns=columns, show='headings', selectmode='browse')
-        headings = {
-            'id': 'ID', 'name': 'Product Name', 'category': 'Category',
-            'manufacturer': 'Manufacturer', 'batch_number': 'Batch No.', 'hsn_number': 'HSN No.',
-            'packaging': 'Packaging', 'product_mrp': 'MRP', 'product_price': 'Price',
-            'product_unit_price': 'Unit Price', 'packing_size': 'Pack Size', 'product_unit': 'Unit',
-            'product_expiry': 'Expiry Date', 'prescription_required': 'Rx Required', 'tax_id': 'Tax ID'
+        product_column_widths = {
+            'id': 60,
+            'name': 150,
+            'category': 100,
+            'product_mrp': 70,
+            'product_expiry': 90,
+            'prescription_required': 70,
+            'tax_id': 50
         }
-        for c, h in headings.items():
-            self.tree.heading(c, text=h)
-            self.tree.column(c, width=100) # Default width
+        self.tree = CTKTreeview(container, columns=columns, show='headings', column_widths=product_column_widths)
+        self.tree.pack(fill='both', expand=True)
 
-        self.tree.column('id', width=60, anchor='center')
-        self.tree.column('name', width=150, anchor='w')
-        self.tree.column('category', width=100, anchor='w')
-        self.tree.column('product_mrp', width=70, anchor='e')
-        self.tree.column('product_expiry', width=90, anchor='center')
-        self.tree.column('prescription_required', width=70, anchor='center')
-        self.tree.column('tax_id', width=50, anchor='center')
-
-
-        vsb = ttk.Scrollbar(container, orient='vertical', command=self.tree.yview)
-        hsb = ttk.Scrollbar(container, orient='horizontal', command=self.tree.xview)
-        self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-        
-        self.tree.pack(side='left', fill='both', expand=True)
-        vsb.pack(side='right', fill='y')
-        hsb.pack(side='bottom', fill='x')
-
-        self.tree.bind("<Double-1>", lambda e: self.edit_selected())
+        self.tree.bind("<Double-1>", lambda e: self.edit_selected()) # Keep for double click to edit
 
         # Buttons
         btns = ctk.CTkFrame(self.master, fg_color="transparent")
@@ -120,7 +105,9 @@ class ProductsWindow:
 
     # -------------------- Data load --------------------
     def load_products(self, search_query=""):
-        self.tree.delete(*self.tree.get_children())
+        self.tree._data = [] # Clear internal data
+        self.tree.refresh_view() # Clear and redraw
+
         all_columns = "id,name,category,manufacturer,batch_number,hsn_number,packaging,product_mrp,product_price,product_unit_price,packing_size,product_unit,product_expiry,prescription_required,tax_id"
         if search_query:
             like = f"%{search_query}%"
@@ -147,7 +134,8 @@ class ProductsWindow:
                     f"{float(row[7]):.2f}", f"{float(row[8]):.2f}", f"{float(row[9]):.2f}",
                     row[10], row[11], row[12], "Yes" if row[13] else "No", row[14]
                 )
-            self.tree.insert('', 'end', values=display)
+            self.tree.insert("", ctk.END, values=display)
+        self.tree.refresh_view() # Refresh after inserting all rows
 
     def clear_search(self):
         self.search_entry.delete(0, 'end')
@@ -176,7 +164,7 @@ class ProductsWindow:
         match = re.match(r"^(.*) \(([\d.]+)%\)$", tax_name_with_rate)
         if match:
             tax_name = match.group(1).strip()
-            tax_rate = float(match.group(2)) # It's already percentage as float
+            tax_rate = float(match.group(2))
             tax_db = fetch_one("SELECT id, name, rate FROM taxes WHERE name = ? AND rate = ?", (tax_name, tax_rate))
             return tax_db['id'] if tax_db else None
         return None
@@ -184,16 +172,16 @@ class ProductsWindow:
     def _create_form_dialog(self, title, values=None, save_callback=None):
         dialog = ctk.CTkToplevel(self.master)
         dialog.title(title)
-        dialog.geometry("500x650") # Adjusted height for new fields
+        dialog.geometry("500x650")
         # dialog.grab_set()
 
-        frame = ctk.CTkScrollableFrame(dialog) # Use ScrollableFrame for more fields
+        frame = ctk.CTkScrollableFrame(dialog)
         frame.pack(fill='both', expand=True, padx=12, pady=12)
 
         labels_info = [
             ("ID", "entry", "id"),
             ("Name", "entry", "name"),
-            ("Category", "optionmenu", "category"), # Changed to optionmenu
+            ("Category", "optionmenu", "category"),
             ("Manufacturer", "entry", "manufacturer"),
             ("Batch Number", "entry", "batch_number"),
             ("HSN Number", "entry", "hsn_number"),
@@ -206,8 +194,6 @@ class ProductsWindow:
             ("Expiry", "entry", "product_expiry"),
         ]
 
-        # Conditional fields based on business type
-        # Default to "Retail Shop" if self.app or business_type is not available
         current_business_type = getattr(self.app, 'current_business_type', "Retail Shop")
 
         if current_business_type == "Retail Shop" or current_business_type == "Pharma":
@@ -216,12 +202,12 @@ class ProductsWindow:
         labels_info.append(("Tax", "optionmenu", "tax_id"))
 
         tax_display_options = self._get_tax_options()
-        category_display_options = self._get_category_options() # New line
+        category_display_options = self._get_category_options()
 
 
         entries = {}
-        option_menus = {}  # To store CTkOptionMenu widget variables
-        checkboxes = {}  # To store CTkCheckBox widget variables
+        option_menus = {}
+        checkboxes = {}
 
         row_idx = 0
         for lbl_text, widget_type, db_key in labels_info:
@@ -238,10 +224,10 @@ class ProductsWindow:
             elif widget_type == "optionmenu":
                 if db_key == "tax_id":
                     options = tax_display_options
-                elif db_key == "category": # New condition
+                elif db_key == "category":
                     options = category_display_options
                 else:
-                    options = [] # Fallback
+                    options = []
 
                 option_var = ctk.StringVar(value=options[0] if options else "")
                 om = ctk.CTkOptionMenu(frame, variable=option_var, values=options)
@@ -263,7 +249,7 @@ class ProductsWindow:
                 checkboxes["prescription_required"].set(bool(values["prescription_required"]))
             
             if "tax_id" in values and "tax_id" in option_menus:
-                tax = fetch_one("SELECT name, rate FROM taxes WHERE id = ?", (values["tax_id"],))
+                tax = fetch_one("SELECT id, name, rate FROM taxes WHERE id = ?", (values["tax_id"],))
                 if tax:
                     formatted_tax_name = f"{tax['name']} ({tax['rate']:.2f}%)"
                     if formatted_tax_name in tax_display_options:
@@ -273,11 +259,11 @@ class ProductsWindow:
                 else:
                     option_menus["tax_id"].set("No Tax")
             
-            if "category" in values and "category" in option_menus: # New condition
+            if "category" in values and "category" in option_menus:
                 if values["category"] in category_display_options:
                     option_menus["category"].set(values["category"])
                 else:
-                    option_menus["category"].set("No Category") # Fallback
+                    option_menus["category"].set("No Category")
         else:
             entries["id"].insert(0, self.get_next_id())
             entries["id"].configure(state="disabled")
@@ -293,12 +279,15 @@ class ProductsWindow:
         self._create_form_dialog("Add Product", save_callback=self._save_new)
 
     def edit_selected(self):
-        sel = self.tree.selection()
-        if not sel:
-            messagebox.showwarning("Warning", "No item selected")
+        sel_indices = self.tree.selection() # Get selected item indices
+        if not sel_indices:
+            CTkMessagebox(title="Warning", message="No item selected", icon="warning")
             return
         
-        product_id = self.tree.item(sel[0], 'values')[0]
+        # Get values from the selected row using CTKTreeview's item method
+        selected_row_values = self.tree.item(sel_indices[0], 'values')
+        product_id = selected_row_values[0] # Assuming ID is the first column
+        
         values = fetch_one(f"""
             SELECT id, name, category, manufacturer, batch_number, hsn_number, packaging, 
                    product_mrp, product_price, product_unit_price, packing_size, product_unit, 
@@ -307,11 +296,10 @@ class ProductsWindow:
         if values:
             self._create_form_dialog("Edit Product", values=values, save_callback=self._update_existing)
         else:
-            messagebox.showerror("Error", "Could not retrieve product details for editing.")
+            CTkMessagebox(title="Error", message="Could not retrieve product details for editing.", icon="cancel")
 
     # -------------------- Validation & CRUD --------------------
     def _validate(self, data):
-        # data will be a dictionary containing all field values
         if not data["name"].strip(): return "Name is required."
         if not data["category"].strip(): return "Category is required."
         if not data["batch_number"].strip(): return "Batch Number is required."
@@ -343,7 +331,6 @@ class ProductsWindow:
         except Exception:
             return "Expiry must be in YYYY-MM-DD format."
         
-        # Tax validation
         if data["tax_id"] is None:
             return "Please select a valid Tax."
 
@@ -353,7 +340,7 @@ class ProductsWindow:
         data = {
             "id": entries["id"].get(),
             "name": entries["name"].get().strip(),
-            "category": entries["category"].get().strip(),
+            "category": option_menus["category"].get().strip(), # Get value from option_menus
             "manufacturer": entries["manufacturer"].get().strip(),
             "batch_number": entries["batch_number"].get().strip(),
             "hsn_number": entries["hsn_number"].get().strip(),
@@ -364,13 +351,13 @@ class ProductsWindow:
             "packing_size": entries["packing_size"].get().strip(),
             "product_unit": entries["product_unit"].get().strip(),
             "product_expiry": entries["product_expiry"].get().strip(),
-            "prescription_required": checkboxes["prescription_required"].get() if "prescription_required" in checkboxes else 0,
+            "prescription_required": checkboxes["prescription_required"].get() if "prescription_required" in checkboxes else False,
             "tax_id": self._get_tax_id_from_name(option_menus["tax_id"].get()) if "tax_id" in option_menus else None,
         }
 
         err = self._validate(data)
         if err:
-            messagebox.showerror("Validation", err)
+            CTkMessagebox(title="Validation", message=err, icon="cancel")
             return
         
         try:
@@ -390,15 +377,15 @@ class ProductsWindow:
             )
             self.load_products()
             dialog.destroy()
-            messagebox.showinfo("Saved", "Product added successfully.")
+            CTkMessagebox(title="Saved", message="Product added successfully.")
         except Exception as e:
-            messagebox.showerror("Error", str(e))
+            CTkMessagebox(title="Error", message=str(e), icon="cancel")
 
     def _update_existing(self, entries, checkboxes, option_menus, dialog):
         data = {
             "id": entries["id"].get(),
             "name": entries["name"].get().strip(),
-            "category": entries["category"].get().strip(),
+            "category": option_menus["category"].get().strip(), # Get value from option_menus
             "manufacturer": entries["manufacturer"].get().strip(),
             "batch_number": entries["batch_number"].get().strip(),
             "hsn_number": entries["hsn_number"].get().strip(),
@@ -409,13 +396,13 @@ class ProductsWindow:
             "packing_size": entries["packing_size"].get().strip(),
             "product_unit": entries["product_unit"].get().strip(),
             "product_expiry": entries["product_expiry"].get().strip(),
-            "prescription_required": checkboxes["prescription_required"].get() if "prescription_required" in checkboxes else 0,
+            "prescription_required": checkboxes["prescription_required"].get() if "prescription_required" in checkboxes else False,
             "tax_id": self._get_tax_id_from_name(option_menus["tax_id"].get()) if "tax_id" in option_menus else None,
         }
 
         err = self._validate(data)
         if err:
-            messagebox.showerror("Validation", err)
+            CTkMessagebox(title="Validation", message=err, icon="cancel")
             return
         
         try:
@@ -436,27 +423,35 @@ class ProductsWindow:
             )
             self.load_products()
             dialog.destroy()
-            messagebox.showinfo("Updated", "Product updated successfully.")
+            CTkMessagebox(title="Updated", message="Product updated successfully.")
         except Exception as e:
-            messagebox.showerror("Error", str(e))
+            CTkMessagebox(title="Error", message=str(e), icon="cancel")
 
     def delete_selected(self):
-        sel = self.tree.selection()
-        if not sel:
-            messagebox.showwarning("Warning", "No item selected")
+        sel_indices = self.tree.selection() # Get selected item indices
+        if not sel_indices:
+            CTkMessagebox(title="Warning", message="No item selected", icon="warning")
             return
-        vals = self.tree.item(sel[0], 'values')
-        if not messagebox.askyesno("Confirm", f"Delete {vals[1]} ({vals[0]})?"):
-            return
-        try:
-            execute_query("DELETE FROM products WHERE id=?", (vals[0],))
-            self.load_products()
-            messagebox.showinfo("Deleted", "Product deleted.")
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
+        
+        # Get values from the selected row
+        selected_row_values = self.tree.item(sel_indices[0], 'values')
+        product_id_to_delete = selected_row_values[0] # Assuming ID is the first column
+        product_name_to_delete = selected_row_values[1] # Assuming Name is the second column
+
+        msg_box = CTkMessagebox(title="Confirm", message=f"Delete {product_name_to_delete} ({product_id_to_delete})?", option_1="No", option_2="Yes")
+        if msg_box.get() == "Yes":
+            try:
+                execute_query("DELETE FROM products WHERE id=?", (product_id_to_delete,))
+                # Remove from CTKTreeview's internal data and refresh view
+                self.tree.delete(sel_indices[0])
+                self.tree.refresh_view()
+                self.load_products() # Reload to ensure data consistency (optional, but safer)
+                CTkMessagebox(title="Deleted", message="Product deleted.")
+            except Exception as e:
+                CTkMessagebox(title="Error", message=str(e), icon="cancel")
 
     def export_csv(self):
-        file_path = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
+        file_path = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
         if not file_path:
             return
         try:
@@ -484,6 +479,6 @@ class ProductsWindow:
                             f"{float(r[7]):.2f}", f"{float(r[8]):.2f}", f"{float(r[9]):.2f}",
                             r[10], r[11], r[12], "Yes" if r[13] else "No", r[14]
                         ])
-            messagebox.showinfo("Export", "Exported successfully")
+            CTkMessagebox(title="Export", message="Exported successfully")
         except Exception as e:
-            messagebox.showerror("Error", str(e))
+            CTkMessagebox(title="Error", message=str(e), icon="cancel")
