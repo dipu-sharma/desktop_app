@@ -91,7 +91,8 @@ class LoginWindow:
         )
         forgot.grid(row=8, column=0, pady=(5, 10))
         forgot.bind(
-            "<Button-1>", lambda e: CTkMessagebox(title="Info", message="Please contact admin.")
+            "<Button-1>",
+            lambda e: CTkMessagebox(title="Info", message="Please contact admin."),
         )
 
     def toggle_password(self):
@@ -125,9 +126,9 @@ class LoginWindow:
             msg_box = CTkMessagebox(
                 title="Login Failed",
                 message="Invalid username or password. Do you want to register a new user?",
-                icon="cancel", # CTkMessagebox uses "cancel" for error icon
+                icon="cancel",  # CTkMessagebox uses "cancel" for error icon
                 option_1="No",
-                option_2="Yes"
+                option_2="Yes",
             )
             if msg_box.get() == "Yes":
                 self.master.destroy()  # Close login window

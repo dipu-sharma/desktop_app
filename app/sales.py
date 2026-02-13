@@ -3,7 +3,7 @@ from CTkMessagebox import CTkMessagebox
 from customtkinter import CTkFont
 from datetime import datetime, timedelta
 from utils import fetch_all, center_toplevel_window
-from custom_widgets import CTKTreeview # Import CTKTreeview
+from app.custome_widget.tree_view import CTKTreeview
 
 
 class SalesWindow:
@@ -79,79 +79,203 @@ class SalesWindow:
                 self.setup_sales_history_tab(self.sales_history_tab_frame)
             self.tab_setup_flags[tab_name] = True
 
-    def setup_new_sale_tab(self, parent):
-        # Form frame
-        form_frame = ctk.CTkFrame(parent)
-        form_frame.pack(fill='x', padx=20, pady=10)
-        
-        # Customer info
-        ctk.CTkLabel(form_frame, text="Customer Information", font=CTkFont(weight='bold')).grid(
-            row=0, column=0, columnspan=2, pady=10, sticky='w')
-        
-        ctk.CTkLabel(form_frame, text="Name:").grid(row=1, column=0, padx=5, pady=5, sticky='e')
-        customer_name = ctk.CTkEntry(form_frame, width=30)
-        customer_name.grid(row=1, column=1, padx=5, pady=5, sticky='w')
-        
-        ctk.CTkLabel(form_frame, text="Phone:").grid(row=2, column=0, padx=5, pady=5, sticky='e')
-        customer_phone = ctk.CTkEntry(form_frame, width=20)
-        customer_phone.grid(row=2, column=1, padx=5, pady=5, sticky='w')
-        
-        # Product selection
-        ctk.CTkLabel(form_frame, text="Select Product", font=CTkFont(weight='bold')).grid(
-            row=3, column=0, columnspan=2, pady=(20, 10), sticky='w')
-        
-        ctk.CTkLabel(form_frame, text="Product:").grid(row=4, column=0, padx=5, pady=5, sticky='e')
-        product_combo = ctk.CTkComboBox(form_frame, width=27)
-        product_combo.grid(row=4, column=1, padx=5, pady=5, sticky='w')
+        def setup_new_sale_tab(self, parent):
 
-        products = fetch_all("SELECT id, name, product_price FROM products ORDER BY name")
-        self.product_data = {f"{p['id']} - {p['name']}": p for p in products}
-        product_names = list(self.product_data.keys())
+            # Main container for the new sale tab with a grid layout
 
-        product_combo.configure(values=product_names)
-        product_combo.bind("<<ComboboxSelected>>", lambda event: self._update_price(product_combo, price_entry))
+            main_grid_frame = ctk.CTkFrame(parent, fg_color="transparent")
 
-        
-        ctk.CTkLabel(form_frame, text="Quantity:").grid(row=5, column=0, padx=5, pady=5, sticky='e')
-        quantity_spin = ctk.CTkEntry(form_frame, width=10)
-        quantity_spin.grid(row=5, column=1, padx=5, pady=5, sticky='w')
-        quantity_spin.insert(0, "1")
-        
-        ctk.CTkLabel(form_frame, text="Price:").grid(row=6, column=0, padx=5, pady=5, sticky='e')
-        price_entry = ctk.CTkEntry(form_frame, width=15, state='readonly')
-        price_entry.grid(row=6, column=1, padx=5, pady=5, sticky='w')
-        price_entry.insert(0, "$0.00")
-        
-        # Add to cart button
-        add_btn = ctk.CTkButton(form_frame, text="Add to Cart")
-        add_btn.grid(row=7, column=1, padx=5, pady=10, sticky='w')
-        
-        # Cart frame
-        cart_frame = ctk.CTkFrame(parent)
-        cart_frame.pack(fill='both', expand=True, padx=20, pady=10)
-        ctk.CTkLabel(cart_frame, text="Shopping Cart", font=CTkFont(weight='bold')).pack(anchor="w", padx=10, pady=5)
-        
-        # Cart treeview
-        columns = ('product', 'quantity', 'price', 'total')
-        cart_column_widths = {
-            'product': 200,
-            'quantity': 100,
-            'price': 100,
-            'total': 100
-        }
-        self.cart_tree = CTKTreeview(cart_frame, columns=columns, show='headings', height=6, column_widths=cart_column_widths)
-        
-        self.cart_tree.pack(fill='both', expand=True)
-        
-        # Total frame
-        total_frame = ctk.CTkFrame(cart_frame, fg_color="transparent")
-        total_frame.pack(fill='x', pady=10)
-        
-        ctk.CTkLabel(total_frame, text="Grand Total:", font=CTkFont(weight='bold')).pack(side='left')
-        total_label = ctk.CTkLabel(total_frame, text="$0.00", font=CTkFont(weight='bold'))
-        total_label.pack(side='left', padx=5)
-        
-        # Checkout button
-        checkout_btn = ctk.CTkButton(cart_frame, text="Process Payment")
-        checkout_btn.pack(pady=10)
+            main_grid_frame.pack(fill='both', expand=True, padx=20, pady=10)
+
+            main_grid_frame.grid_columnconfigure(0, weight=1) # Customer Info column
+
+            main_grid_frame.grid_columnconfigure(1, weight=2) # Product Selection/Cart column
+
+    
+
+            # --- Left Column: Customer Information / Retailer Information ---
+
+            customer_info_frame = ctk.CTkFrame(main_grid_frame)
+
+            customer_info_frame.grid(row=0, column=0, sticky='nsew', padx=(0, 10))
+
+            customer_info_frame.grid_columnconfigure(1, weight=1) # Allow entry fields to expand
+
+    
+
+            # Determine labels based on business type
+
+            business_type = getattr(self.app, 'current_business_type', 'Retail Shop')
+
+            if business_type == 'Wholesale':
+
+                customer_label_text = "Retail Owner Information"
+
+                name_label_text = "Retailer Name:"
+
+                phone_label_text = "Retailer Phone:"
+
+            else:
+
+                customer_label_text = "Customer Information"
+
+                name_label_text = "Name:"
+
+                phone_label_text = "Phone:"
+
+    
+
+            ctk.CTkLabel(customer_info_frame, text=customer_label_text, 
+
+                     font=CTkFont(weight='bold')).grid(row=0, column=0, columnspan=2, pady=10, sticky='w')
+
+            
+
+            ctk.CTkLabel(customer_info_frame, text=name_label_text).grid(row=1, column=0, padx=5, pady=5, sticky='e')
+
+            customer_name = ctk.CTkEntry(customer_info_frame, width=30)
+
+            customer_name.grid(row=1, column=1, padx=5, pady=5, sticky='ew') # Changed width to allow expansion
+
+            
+
+            ctk.CTkLabel(customer_info_frame, text=phone_label_text).grid(row=2, column=0, padx=5, pady=5, sticky='e')
+
+            customer_phone = ctk.CTkEntry(customer_info_frame, width=20)
+
+            customer_phone.grid(row=2, column=1, padx=5, pady=5, sticky='ew') # Changed width to allow expansion
+
+    
+
+            # --- Right Column: Product Selection and Shopping Cart ---
+
+            sales_details_frame = ctk.CTkFrame(main_grid_frame, fg_color="transparent")
+
+            sales_details_frame.grid(row=0, column=1, sticky='nsew', padx=(10, 0))
+
+            sales_details_frame.grid_rowconfigure(1, weight=1) # Cart frame should expand
+
+            sales_details_frame.grid_columnconfigure(0, weight=1) # Allow product selection frame to expand
+
+    
+
+            # Product selection frame
+
+            product_selection_frame = ctk.CTkFrame(sales_details_frame)
+
+            product_selection_frame.grid(row=0, column=0, sticky='ew', pady=(0, 10))
+
+            product_selection_frame.grid_columnconfigure(1, weight=1) # Allow product combo to expand
+
+    
+
+            ctk.CTkLabel(product_selection_frame, text="Select Product", font=CTkFont(weight='bold')).grid(
+
+                row=0, column=0, columnspan=2, pady=(0, 10), sticky='w')
+
+            
+
+            ctk.CTkLabel(product_selection_frame, text="Product:").grid(row=1, column=0, padx=5, pady=5, sticky='e')
+
+            product_combo = ctk.CTkComboBox(product_selection_frame) # Removed width, allowing expansion
+
+            product_combo.grid(row=1, column=1, padx=5, pady=5, sticky='ew')
+
+    
+
+            products = fetch_all("SELECT id, name, product_price FROM products ORDER BY name")
+
+            self.product_data = {f"{p['id']} - {p['name']}": p for p in products}
+
+            product_names = list(self.product_data.keys())
+
+    
+
+            product_combo.configure(values=product_names)
+
+            product_combo.bind("<<ComboboxSelected>>", lambda event: self._update_price(product_combo, price_entry))
+
+    
+
+            ctk.CTkLabel(product_selection_frame, text="Quantity:").grid(row=2, column=0, padx=5, pady=5, sticky='e')
+
+            quantity_spin = ctk.CTkEntry(product_selection_frame) # Removed width, allowing expansion
+
+            quantity_spin.grid(row=2, column=1, padx=5, pady=5, sticky='ew')
+
+            quantity_spin.insert(0, "1")
+
+            
+
+            ctk.CTkLabel(product_selection_frame, text="Price:").grid(row=3, column=0, padx=5, pady=5, sticky='e')
+
+            price_entry = ctk.CTkEntry(product_selection_frame, state='readonly') # Removed width, allowing expansion
+
+            price_entry.grid(row=3, column=1, padx=5, pady=5, sticky='ew')
+
+            price_entry.insert(0, "$0.00")
+
+            
+
+            # Add to cart button
+
+            add_btn = ctk.CTkButton(product_selection_frame, text="Add to Cart")
+
+            add_btn.grid(row=4, column=1, padx=5, pady=10, sticky='w')
+
+            
+
+            # Cart frame
+
+            cart_frame = ctk.CTkFrame(sales_details_frame)
+
+            cart_frame.grid(row=1, column=0, sticky='nsew') # Use grid to place cart frame
+
+            ctk.CTkLabel(cart_frame, text="Shopping Cart", font=CTkFont(weight='bold')).pack(anchor="w", padx=10, pady=5)
+
+            
+
+            # Cart treeview
+
+            columns = ('product', 'quantity', 'price', 'total')
+
+            cart_column_widths = {
+
+                'product': 200,
+
+                'quantity': 100,
+
+                'price': 100,
+
+                'total': 100
+
+            }
+
+            self.cart_tree = CTKTreeview(cart_frame, columns=columns, show='headings', height=6, column_widths=cart_column_widths)
+
+            self.cart_tree.pack(fill='both', expand=True)
+
+            
+
+            # Total frame
+
+            total_frame = ctk.CTkFrame(cart_frame, fg_color="transparent")
+
+            total_frame.pack(fill='x', pady=10)
+
+            
+
+            ctk.CTkLabel(total_frame, text="Grand Total:", font=CTkFont(weight='bold')).pack(side='left')
+
+            total_label = ctk.CTkLabel(total_frame, text="$0.00", font=CTkFont(weight='bold'))
+
+            total_label.pack(side='left', padx=5)
+
+            
+
+            # Checkout button
+
+            checkout_btn = ctk.CTkButton(cart_frame, text="Process Payment")
+
+            checkout_btn.pack(pady=10)
     

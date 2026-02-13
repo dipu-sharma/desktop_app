@@ -35,11 +35,13 @@ class MainWindow:
             text_color=self.primary_color,
             font=ctk.CTkFont(size=20, weight="bold"),
             pady=10,
-            padx=10
+            padx=10,
         )
         title_label.pack(side="left")
 
-        self.time_label = ctk.CTkLabel(header_frame, text="", font=ctk.CTkFont(size=14), pady=10, padx=10)
+        self.time_label = ctk.CTkLabel(
+            header_frame, text="", font=ctk.CTkFont(size=14), pady=10, padx=10
+        )
         self.time_label.pack(side="right")
         self.update_time()
 
@@ -48,7 +50,7 @@ class MainWindow:
             text=f"Business: {self.app.current_business_type} ({getattr(self.app, 'current_sub_business_type', 'N/A')})",
             font=ctk.CTkFont(size=14),
             pady=10,
-            padx=10
+            padx=10,
         )
         self.business_type_label.pack(side="right")
 
@@ -64,7 +66,9 @@ class MainWindow:
             ("⚙️ Settings", self.app.show_settings_window),
         ]
         for text, command in buttons:
-            ctk.CTkButton(nav_frame, text=text, command=command).pack(side="left", padx=5)
+            ctk.CTkButton(nav_frame, text=text, command=command).pack(
+                side="left", padx=5
+            )
 
         # ===== Navigation Row 2 =====
         bar = ctk.CTkFrame(self.master, fg_color="white")
@@ -79,10 +83,14 @@ class MainWindow:
         ]
 
         # Conditionally add Prescriptions button
-        current_business_type = getattr(self.app, 'current_business_type', "Retail Shop") # Default for safety
+        current_business_type = getattr(
+            self.app, "current_business_type", "Retail Shop"
+        )  # Default for safety
 
         if current_business_type == "Retail Shop" or current_business_type == "Pharma":
-            second_buttons_data.insert(3, ("📜 Prescriptions", self.app.show_prescriptions_window)) # Insert at specific index
+            second_buttons_data.insert(
+                3, ("📜 Prescriptions", self.app.show_prescriptions_window)
+            )  # Insert at specific index
 
         for text, command in second_buttons_data:
             ctk.CTkButton(bar, text=text, command=command).pack(side="left", padx=4)
@@ -94,7 +102,7 @@ class MainWindow:
         welcome_label = ctk.CTkLabel(
             content_frame,
             text="Welcome to DS_APP Management System",
-            font=ctk.CTkFont(size=16, weight="bold")
+            font=ctk.CTkFont(size=16, weight="bold"),
         )
         welcome_label.pack(pady=20)
 
@@ -113,19 +121,25 @@ class MainWindow:
             stat_frame.grid(row=0, column=i, padx=10, pady=10, sticky="nsew")
             stats_frame.grid_columnconfigure(i, weight=1)
 
-            ctk.CTkLabel(stat_frame, text=title, font=ctk.CTkFont(size=13)).pack(padx=10, pady=(10, 5))
+            ctk.CTkLabel(stat_frame, text=title, font=ctk.CTkFont(size=13)).pack(
+                padx=10, pady=(10, 5)
+            )
             ctk.CTkLabel(
-                stat_frame, text=value,
+                stat_frame,
+                text=value,
                 font=ctk.CTkFont(size=18, weight="bold"),
-                text_color=color
+                text_color=color,
             ).pack(padx=10, pady=(5, 10))
 
         # ===== Recent Activity =====
         activity_frame = ctk.CTkFrame(content_frame, corner_radius=8)
         activity_frame.pack(fill="both", expand=True, pady=10)
 
-        ctk.CTkLabel(activity_frame, text="Recent Activity",
-                     font=ctk.CTkFont(size=15, weight="bold")).pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(
+            activity_frame,
+            text="Recent Activity",
+            font=ctk.CTkFont(size=15, weight="bold"),
+        ).pack(anchor="w", padx=10, pady=5)
 
         activities = [
             "Sold 2 packs of Paracetamol to John Doe",
@@ -135,7 +149,9 @@ class MainWindow:
             "Low stock alert for Vitamin C tablets",
         ]
         for activity in activities:
-            ctk.CTkLabel(activity_frame, text=f"• {activity}", anchor="w").pack(anchor="w", padx=20, pady=2)
+            ctk.CTkLabel(activity_frame, text=f"• {activity}", anchor="w").pack(
+                anchor="w", padx=20, pady=2
+            )
 
     def update_time(self):
         current_time = time.strftime("%H:%M:%S %p")
@@ -144,4 +160,6 @@ class MainWindow:
 
     def update_business_type_display(self):
         """Updates the business type label with the current business type from the app."""
-        self.business_type_label.configure(text=f"Business: {self.app.current_business_type} ({getattr(self.app, 'current_sub_business_type', 'N/A')})")
+        self.business_type_label.configure(
+            text=f"Business: {self.app.current_business_type} ({getattr(self.app, 'current_sub_business_type', 'N/A')})"
+        )

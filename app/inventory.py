@@ -6,7 +6,7 @@ from customtkinter import CTkFont, CTkInputDialog # Import CTkInputDialog
 import csv
 
 from utils import center_toplevel_window
-from custom_widgets import CTKTreeview # Import CTKTreeview
+from app.custome_widget.tree_view import CTKTreeview
 
 
 class InventoryWindow:

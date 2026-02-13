@@ -1,8 +1,7 @@
 import customtkinter as ctk
-# from tkinter import ttk # Removed ttk import
 from CTkMessagebox import CTkMessagebox
 from utils import fetch_all, record_payment, format_currency, center_toplevel_window
-from custom_widgets import CTKTreeview # Import CTKTreeview
+from app.custome_widget.tree_view import CTKTreeview
 
 class PaymentsWindow:
     def __init__(self, root, app):

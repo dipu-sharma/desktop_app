@@ -42,14 +42,30 @@ def execute_query(
 
 
 def fetch_one(query: str, params: Optional[Sequence[Any]] = None) -> Optional[Dict]:
-    rows = execute_query(query, params=params, fetch=True)
-    if rows and len(rows) > 0:
+    rows = fetch_all(query, params=params, limit=1) # Fetch one by setting limit=1
+    if rows:
         return rows[0]
     return None
 
 
-def fetch_all(query: str, params: Optional[Sequence[Any]] = None) -> List[Dict]:
-    rows = execute_query(query, params=params, fetch=True)
+def fetch_all(query: str, params: Optional[Sequence[Any]] = None, limit: Optional[int] = None, offset: Optional[int] = None) -> List[Dict]:
+    # Construct modified query with LIMIT and OFFSET if provided
+    modified_query = query
+    modified_params = list(params) if params is not None else []
+
+    if limit is not None:
+        modified_query += " LIMIT ?"
+        modified_params.append(limit)
+        if offset is not None:
+            modified_query += " OFFSET ?"
+            modified_params.append(offset)
+    elif offset is not None: # If offset is provided without limit, it's typically ignored by SQLite, or needs a large limit
+        # To make OFFSET work, a LIMIT is usually required.
+        # We can add a very large LIMIT if only OFFSET is specified to effectively just apply the offset.
+        modified_query += " LIMIT -1 OFFSET ?" # -1 means no limit
+        modified_params.append(offset)
+
+    rows = execute_query(modified_query, params=modified_params, fetch=True)
     return rows if rows else []
 
 
