@@ -229,6 +229,11 @@ class ProductsWindow:
         categories = fetch_all("SELECT name FROM categories ORDER BY name ASC")
         return [c["name"] for c in categories] if categories else ["No Category"]
 
+    def _get_unit_options(self):
+        """Fetches unit names from the units table for the dropdown."""
+        units = fetch_all("SELECT name FROM units ORDER BY name ASC")
+        return [u["name"] for u in units] if units else ["No Unit"]
+
     def _get_tax_id_from_name(self, tax_name_with_rate):
         """Extracts tax ID from the formatted tax name string.
         Needs to reverse the formatting done by _get_tax_options."""
@@ -252,8 +257,12 @@ class ProductsWindow:
         dialog.geometry("550x750") # Adjusted geometry
         # dialog.grab_set()
 
+        dialog.grid_rowconfigure(0, weight=1)  # Scrollable frame takes expandable space
+        dialog.grid_rowconfigure(1, weight=0)  # Button frame takes minimal space
+        dialog.grid_columnconfigure(0, weight=1)
+
         frame = ctk.CTkScrollableFrame(dialog)
-        frame.pack(fill="both", expand=True, padx=20, pady=20) # Added padding to frame
+        frame.grid(row=0, column=0, sticky="nsew", padx=20, pady=20) # Added padding to frame
 
         labels_info = [
             ("ID", "entry", "id"),
@@ -267,7 +276,7 @@ class ProductsWindow:
             ("Product Price", "entry", "product_price"),
             ("Unit Price", "entry", "product_unit_price"),
             ("Packing Size", "entry", "packing_size"),
-            ("Product Unit", "entry", "product_unit"),
+            ("Product Unit", "optionmenu", "product_unit"), # Changed from "entry" to "optionmenu"
             ("Expiry", "entry", "product_expiry"),
         ]
 
@@ -284,6 +293,7 @@ class ProductsWindow:
 
         tax_display_options = self._get_tax_options()
         category_display_options = self._get_category_options()
+        unit_display_options = self._get_unit_options() # NEW: Get unit options
 
         entries = {}
         option_menus = {}
@@ -308,6 +318,8 @@ class ProductsWindow:
                     options = tax_display_options
                 elif db_key == "category":
                     options = category_display_options
+                elif db_key == "product_unit": # NEW: For product unit
+                    options = unit_display_options
                 else:
                     options = []
 
@@ -325,7 +337,16 @@ class ProductsWindow:
             entries["id"].configure(state="disabled")
             for db_key, entry_widget in entries.items():
                 if db_key in values:
-                    entry_widget.insert(0, values[db_key])
+                    # For entries, insert text
+                    if db_key in entries: # This inner check is redundant but kept for consistency
+                        entry_widget.insert(0, values[db_key])
+            
+            # For option_menus, set the variable
+            if "product_unit" in values and "product_unit" in option_menus: # NEW: Set product unit
+                if values["product_unit"] in unit_display_options:
+                    option_menus["product_unit"].set(values["product_unit"])
+                else:
+                    option_menus["product_unit"].set("No Unit") # Default if not found
 
             if (
                 "prescription_required" in values
@@ -358,7 +379,7 @@ class ProductsWindow:
             entries["id"].configure(state="disabled")
 
         btn_frame = ctk.CTkFrame(dialog, fg_color="transparent")
-        btn_frame.pack(fill="x", padx=20, pady=(15, 20)) # Increased padx, pady
+        btn_frame.grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 20)) # Increased padx, pady
         ctk.CTkButton(btn_frame, text="Cancel", command=dialog.destroy, font=("Arial", 14), height=35).pack( # Increased font, height
             side="right", padx=8
         )
@@ -464,7 +485,7 @@ class ProductsWindow:
             "product_price": entries["product_price"].get(),
             "product_unit_price": entries["product_unit_price"].get(),
             "packing_size": entries["packing_size"].get().strip(),
-            "product_unit": entries["product_unit"].get().strip(),
+            "product_unit": option_menus["product_unit"].get().strip(), # Updated to get from option_menus
             "product_expiry": entries["product_expiry"].get().strip(),
             "prescription_required": (
                 checkboxes["prescription_required"].get()
@@ -529,7 +550,7 @@ class ProductsWindow:
             "product_price": entries["product_price"].get(),
             "product_unit_price": entries["product_unit_price"].get(),
             "packing_size": entries["packing_size"].get().strip(),
-            "product_unit": entries["product_unit"].get().strip(),
+            "product_unit": option_menus["product_unit"].get().strip(), # Updated to get from option_menus
             "product_expiry": entries["product_expiry"].get().strip(),
             "prescription_required": (
                 checkboxes["prescription_required"].get()

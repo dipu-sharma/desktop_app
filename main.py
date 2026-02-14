@@ -23,6 +23,11 @@ from app.payments import PaymentsWindow
 from app.users import UsersWindow
 from app.register import RegisterWindow
 
+# Import trial management utilities and subscription window
+from utils import set_install_date_if_not_exists, is_trial_expired, get_remaining_trial_days
+from subscription_window import SubscriptionWindow
+from security_manager import check_license_file, LicenseStatus, get_system_id # New import
+
 
 class DS_APP:
     def __init__(self):
@@ -30,15 +35,49 @@ class DS_APP:
         ctk.set_default_color_theme("blue")  # Themes: "blue" (default), "dark-blue", "green"
 
         init_db()
+        set_install_date_if_not_exists() # Record installation date
 
         self.root = ctk.CTk()
         self.root.withdraw()  # hide until login
         self.root.protocol("WM_DELETE_WINDOW", self._on_root_close)
-        self.show_login_window()
+        
+        self.system_id = get_system_id() # Get system ID
+        self.license_status = check_license_file() # Get detailed license status
+        self.is_licensed = self.license_status.is_valid # Check for valid license file
+        self.is_trial_expired_status = is_trial_expired() # Store trial status
+        self.remaining_trial_days_count = get_remaining_trial_days()
+
+        # Show subscription window first based on trial status
+        self._show_subscription_on_startup()
 
     def set_close_protocol(self, window):
         """Attach close behavior to any Toplevel window: destroy itself"""
         window.protocol("WM_DELETE_WINDOW", window.destroy)
+
+    # ---------------- Trial Management ---------------- #
+    def _show_subscription_on_startup(self):
+        if self.is_licensed: # If licensed, bypass trial logic
+            self.show_login_window()
+            return
+
+        if self.is_trial_expired_status:
+            # If trial is expired, show window and prevent main app from starting
+            # Pass full license_status to SubscriptionWindow
+            sub_win = SubscriptionWindow(self.root, self.remaining_trial_days_count, self.license_status)
+            # Ensure the subscription window is on top and blocks interaction with root
+            sub_win.grab_set()
+            self.root.wait_window(sub_win) # Wait for subscription window to close
+            if not self.root.winfo_exists():
+                return
+        elif self.remaining_trial_days_count <= 3 and self.remaining_trial_days_count > 0:
+            # Pass full license_status to SubscriptionWindow
+            sub_win = SubscriptionWindow(self.root, self.remaining_trial_days_count, self.license_status)
+            sub_win.grab_set()
+            self.root.wait_window(sub_win)
+            if not self.root.winfo_exists():
+                return
+
+        self.show_login_window() # Proceed to login after trial check
 
     # ---------------- Windows ---------------- #
 
@@ -52,7 +91,8 @@ class DS_APP:
         main_win = ctk.CTkToplevel(self.root)
         main_win.protocol("WM_DELETE_WINDOW", self._on_root_close)  # Make closing this window trigger app exit
         main_win.attributes('-zoomed', True)
-        self.main_window_instance = MainWindow(main_win, self)
+        # Pass the trial status AND license status to the MainWindow
+        self.main_window_instance = MainWindow(main_win, self, self.is_trial_expired_status, self.is_licensed, self.license_status) # Modified
 
     def show_products_window(self):
         products_win = ctk.CTkToplevel(self.root)
@@ -114,6 +154,12 @@ class DS_APP:
         self.set_close_protocol(register_win)
         RegisterWindow(register_win, self)
 
+    def show_categories_window(self):
+        categories_win = ctk.CTkToplevel(self.root)
+        self.set_close_protocol(categories_win)
+        from app.categories import CategoryWindow # Import here to avoid circular dependency
+        CategoryWindow(categories_win, self)
+
     # ---------------- Backup ---------------- #
 
     def _backup_data(self, dest_path):
@@ -163,9 +209,15 @@ class DS_APP:
     def _on_root_close(self):
         """Destroy the entire application cleanly with confirmation and optional backup"""
         msg_box = CTkMessagebox(title="Exit", message="Are you sure you want to exit the application?", option_1="Cancel", option_2="OK")
-        if msg_box.get() == "OK":
-            msg_box = CTkMessagebox(title="Backup Data", message="Do you want to backup your data before exiting?", option_1="No", option_2="Yes")
-            if msg_box.get() == "Yes":
+        
+        choice = msg_box.get() # Get the choice
+        
+        if choice == "OK":
+            backup_msg_box = CTkMessagebox(title="Backup Data", message="Do you want to backup your data before exiting?", option_1="No", option_2="Yes")
+            
+            backup_choice = backup_msg_box.get() # Get the backup choice
+
+            if backup_choice == "Yes":
                 backup_dir = filedialog.askdirectory(parent=self.root, title="Select Backup Location")
                 if backup_dir:
                     if self._backup_data(backup_dir):
@@ -175,9 +227,10 @@ class DS_APP:
                     CTkMessagebox(title="Backup Cancelled", message="Data backup cancelled. Exiting application.")
                     self.root.quit()
                     self.root.destroy()
-            else:
+            elif backup_choice == "No":
                 self.root.quit()
                 self.root.destroy()
+            # If backup_choice is None (window closed without clicking), do nothing and don't exit.
 
     def run(self):
         self.root.mainloop()

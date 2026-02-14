@@ -1,11 +1,15 @@
 import customtkinter as ctk
 import time
+from security_manager import LicenseStatus # New Import
 
 
 class MainWindow:
-    def __init__(self, master, app):
+    def __init__(self, master, app, is_trial_expired=False, is_licensed=False, license_status: LicenseStatus = None): # Added license_status parameter
         self.master = master
         self.app = app
+        self.is_trial_expired = is_trial_expired
+        self.is_licensed = is_licensed # Store license status
+        self.license_status = license_status # Store detailed license status
 
         # Theme
         ctk.set_appearance_mode("light")
@@ -54,19 +58,36 @@ class MainWindow:
         )
         self.business_type_label.pack(side="right")
 
+        # Display license info if licensed
+        if self.is_licensed and self.license_status and self.license_status.data:
+            firm_name = self.license_status.data.get('firm_details', {}).get('name', 'N/A')
+            expiry_date = self.license_status.data.get('subscription_details', {}).get('expiry_date', 'N/A')
+            
+            license_info_text = f"Licensed to: {firm_name} (Expires: {expiry_date})"
+            ctk.CTkLabel(
+                header_frame,
+                text=license_info_text,
+                font=ctk.CTkFont(size=12, slant="italic"),
+                text_color="gray"
+            ).pack(side="right", padx=10)
+
         # ===== Navigation Row 1 =====
         nav_frame = ctk.CTkFrame(self.master, fg_color="white")
         nav_frame.pack(fill="x", padx=20, pady=10)
 
-        buttons = [
-            ("📦 Products", self.app.show_products_window),
-            ("💰 Sales", self.app.show_sales_window),
-            ("📦 Inventory", self.app.show_inventory_window),
-            ("📈 Reports", self.app.show_reports_window),
-            ("⚙️ Settings", self.app.show_settings_window),
+        buttons_data = [
+            ("📦 Products", self.app.show_products_window, False), # Not billing
+            ("💰 Sales", self.app.show_sales_window, True),       # Billing action
+            ("📦 Inventory", self.app.show_inventory_window, False), # Not billing
+            ("📈 Reports", self.app.show_reports_window, False),  # Not billing
+            ("⚙️ Settings", self.app.show_settings_window, False), # Not billing
         ]
-        for text, command in buttons:
-            ctk.CTkButton(nav_frame, text=text, command=command).pack(
+        for text, command, is_billing in buttons_data:
+            state = "normal" 
+            if is_billing and not self.is_licensed and self.is_trial_expired:
+                state = "disabled"
+            
+            ctk.CTkButton(nav_frame, text=text, command=command, state=state).pack(
                 side="left", padx=5
             )
 
@@ -75,11 +96,11 @@ class MainWindow:
         bar.pack(fill="x", padx=20, pady=5)
 
         second_buttons_data = [
-            ("👥 Customers", self.app.show_customers_window),
-            ("🏢 Suppliers", self.app.show_suppliers_window),
-            ("🛒 Purchases", self.app.show_purchases_window),
-            ("💳 Payments", self.app.show_payments_window),
-            ("👤 Users", self.app.show_users_window),
+            ("👥 Customers", self.app.show_customers_window, False), # Not billing
+            ("🏢 Suppliers", self.app.show_suppliers_window, False), # Not billing
+            ("🛒 Purchases", self.app.show_purchases_window, True), # Billing action
+            ("💳 Payments", self.app.show_payments_window, True),   # Billing action
+            ("👤 Users", self.app.show_users_window, False),        # Not billing
         ]
 
         # Conditionally add Prescriptions button
@@ -89,11 +110,15 @@ class MainWindow:
 
         if current_business_type == "Retail Shop" or current_business_type == "Pharma":
             second_buttons_data.insert(
-                3, ("📜 Prescriptions", self.app.show_prescriptions_window)
+                3, ("📜 Prescriptions", self.app.show_prescriptions_window, False) # Not billing
             )  # Insert at specific index
 
-        for text, command in second_buttons_data:
-            ctk.CTkButton(bar, text=text, command=command).pack(side="left", padx=4)
+        for text, command, is_billing in second_buttons_data:
+            state = "normal"
+            if is_billing and not self.is_licensed and self.is_trial_expired:
+                state = "disabled"
+
+            ctk.CTkButton(bar, text=text, command=command, state=state).pack(side="left", padx=4)
 
         # ===== Content =====
         content_frame = ctk.CTkFrame(self.master, fg_color="white")

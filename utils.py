@@ -1,6 +1,7 @@
 import tkinter as tk # New Import
 from db_config import get_connection
 from typing import Iterable, Optional, Sequence, Any, Dict, Union, List
+from datetime import datetime, timedelta
 
 
 def execute_query(
@@ -42,7 +43,8 @@ def execute_query(
 
 
 def fetch_one(query: str, params: Optional[Sequence[Any]] = None) -> Optional[Dict]:
-    rows = fetch_all(query, params=params, limit=1) # Fetch one by setting limit=1
+    # Execute the query and fetch only one row
+    rows = execute_query(query, params=params, fetch=True)
     if rows:
         return rows[0]
     return None
@@ -77,6 +79,21 @@ def format_currency(v: float) -> str:
 
 
 # ---------- Business helpers ----------
+
+def get_install_date() -> Optional[datetime]:
+    row = fetch_one("SELECT value FROM app_settings WHERE key = 'install_date'")
+    if row:
+        return datetime.strptime(row['value'], '%Y-%m-%d %H:%M:%S')
+    return None
+
+def set_install_date_if_not_exists():
+    install_date = get_install_date()
+    if install_date is None:
+        current_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        execute_query(
+            "INSERT INTO app_settings (key, value) VALUES ('install_date', ?)",
+            (current_time,)
+        )
 
 def get_customer_bills(customer_id: int):
     return fetch_all("""
@@ -192,4 +209,25 @@ def center_toplevel_window(window, width, height):
     x = int((screen_w / 2) - (width / 2))
     y = int((screen_h / 2) - (height / 2))
     window.geometry(f"{width}x{height}+{x}+{y}")
+
+
+# Trial Management
+TRIAL_DAYS = 7
+
+def is_trial_expired() -> bool:
+    install_date = get_install_date()
+    if install_date:
+        today = datetime.now()
+        elapsed_days = (today - install_date).days
+        return elapsed_days >= TRIAL_DAYS
+    return False # If install_date not set, assume trial not started/expired
+
+def get_remaining_trial_days() -> int:
+    install_date = get_install_date()
+    if install_date:
+        today = datetime.now()
+        elapsed_days = (today - install_date).days
+        remaining_days = TRIAL_DAYS - elapsed_days
+        return max(0, remaining_days)
+    return TRIAL_DAYS # If install_date not set, return full trial days
 

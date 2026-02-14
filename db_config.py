@@ -251,10 +251,22 @@ def migration_v2_add_sub_business_type_to_users(cur: sqlite3.Cursor):
         cur.execute("UPDATE users SET sub_business_type = 'Retail' WHERE sub_business_type IS NULL;")
 
 
+def migration_v3_add_app_settings_table(cur: sqlite3.Cursor):
+    """Adds app_settings table for application-wide settings like install_date."""
+    print("Applying migration v3: Adding app_settings table...")
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )
+    """)
+
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
     (2, migration_v2_add_sub_business_type_to_users),
+    (3, migration_v3_add_app_settings_table),
 ]
 
 def init_db():

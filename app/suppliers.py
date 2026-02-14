@@ -161,9 +161,14 @@ class SuppliersWindow:
 
         win = ctk.CTkToplevel(self.root)
         win.title("Supplier")
-        win.geometry("500x450") # Set a larger default geometry for the form window
+        win.geometry("500x450")
+        win.grid_rowconfigure(0, weight=1)  # frm takes expandable space
+        win.grid_rowconfigure(1, weight=0)  # btns takes minimal space
+        win.grid_columnconfigure(0, weight=1)
+
         frm = ctk.CTkFrame(win, fg_color="transparent")
-        frm.pack(fill=ctk.BOTH, expand=True, padx=20, pady=20) # Add padding to the frame
+        frm.grid(row=0, column=0, sticky="nsew", padx=20, pady=20) # Changed from pack to grid, added padding
+        
         entries = {}
         for i, (lbl, key) in enumerate(
             [
@@ -218,7 +223,7 @@ class SuppliersWindow:
             win.destroy()
             self.load()  # Reload current page after saving
 
-        btns = ctk.CTkFrame(frm, fg_color="transparent")
-        btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=15) # Increased pady
-        ctk.CTkButton(btns, text="Save", command=save, font=("Arial", 14)).pack(side=ctk.RIGHT, padx=8, height=35) # Increased font, padx, height
-        ctk.CTkButton(btns, text="Cancel", command=win.destroy, font=("Arial", 14)).pack(side=ctk.RIGHT, height=35) # Increased font, height
+        btns = ctk.CTkFrame(win, fg_color="transparent") # Changed parent from frm to win
+        btns.grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 20)) # Changed from grid to win, adjusted pady
+        ctk.CTkButton(btns, text="Save", command=save, font=("Arial", 14), height=35).pack(side=ctk.RIGHT, padx=8) # Increased font, padx, height
+        ctk.CTkButton(btns, text="Cancel", command=win.destroy, font=("Arial", 14), height=35).pack(side=ctk.RIGHT) # Increased font, height
