@@ -2,228 +2,139 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from utils import fetch_all, execute_query, center_toplevel_window, fetch_one
 from app.custome_widget.tree_view import CTKTreeview
-
+import traceback
 
 class SuppliersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
-        self.root.title("Suppliers")
-        center_toplevel_window(self.root, 750, 480)
+        
+        # Styling
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
 
         self.current_page = 1
-        self.items_per_page = 10
-        self.total_items = 0
-        self.total_pages = 0
-
-        top = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent")
-        top.pack(fill=ctk.BOTH, expand=True)
-
-        toolbar = ctk.CTkFrame(top, fg_color="transparent")
-        toolbar.pack(fill=ctk.X)
-        ctk.CTkButton(toolbar, text="Add", command=self.add).pack(side=ctk.LEFT, padx=4)
-        ctk.CTkButton(toolbar, text="Edit", command=self.edit).pack(
-            side=ctk.LEFT, padx=4
-        )
-        ctk.CTkButton(toolbar, text="Delete", command=self.delete).pack(
-            side=ctk.LEFT, padx=4
-        )
-        ctk.CTkButton(toolbar, text="Refresh", command=lambda: self.load(1)).pack(
-            side=ctk.LEFT, padx=4
-        )  # Pass current page
-
-        column_widths = {
-            "id": 60,
-            "name": 180,
-            "contact": 160,
-            "phone": 120,
-            "email": 180,
-        }
-        self.tree = CTKTreeview(
-            top,
-            columns=["id", "name", "contact", "phone", "email"],
-            show="headings",
-            height=18,
-            column_widths=column_widths,
-        )
-        self.tree.pack(fill=ctk.BOTH, expand=True)
-
-        # Pagination controls
-        pagination_frame = ctk.CTkFrame(top, fg_color="transparent")
-        pagination_frame.pack(fill=ctk.X, pady=5)
-
-        ctk.CTkButton(
-            pagination_frame, text="Previous", command=self.go_to_previous_page
-        ).pack(side=ctk.LEFT, padx=5)
-        self.page_label = ctk.CTkLabel(pagination_frame, text="Page 1 of 1")
-        self.page_label.pack(side=ctk.LEFT, padx=5)
-        ctk.CTkButton(pagination_frame, text="Next", command=self.go_to_next_page).pack(
-            side=ctk.LEFT, padx=5
-        )
-
-        self.load(1)  # Load initial data
-
-    def load(self, page_number=None):
-        if page_number:
-            self.current_page = max(1, page_number)
-
-        offset = (self.current_page - 1) * self.items_per_page
-        limit = self.items_per_page
-
-        # Fetch total count
-        total_count_row = fetch_one("SELECT COUNT(*) AS total FROM suppliers")
-        self.total_items = total_count_row["total"] if total_count_row else 0
-        self.total_pages = (
-            self.total_items + self.items_per_page - 1
-        ) // self.items_per_page
-        self.total_pages = max(1, self.total_pages)  # Ensure at least 1 page
-
-        # Adjust current page if it exceeds total pages after data changes (e.g., deletion)
-        if self.current_page > self.total_pages:
-            self.current_page = self.total_pages
-            offset = (self.current_page - 1) * self.items_per_page
-
-        self.tree._data = []
-        self.tree.refresh_view()  # Clear and redraw
-
-        rows = fetch_all(
-            "SELECT id, name, contact_person as contact, phone, email FROM suppliers ORDER BY created_at DESC",
-            limit=limit,
-            offset=offset,
-        )
-        for r in rows:
-            self.tree.insert(
-                "",
-                ctk.END,
-                values=(
-                    r["id"],
-                    r["name"],
-                    r.get("contact", ""),
-                    r.get("phone", ""),
-                    r.get("email", ""),
-                ),
-            )
-        self.tree.refresh_view()  # Refresh after inserting all rows
-
-        self.page_label.configure(
-            text=f"Page {self.current_page} of {self.total_pages}"
-        )
-
-    def go_to_previous_page(self):
-        if self.current_page > 1:
-            self.current_page -= 1
-            self.load()
-
-    def go_to_next_page(self):
-        if self.current_page < self.total_pages:
-            self.current_page += 1
-            self.load()
-
-    def _selected_id(self):
-        sel = self.tree.selection()
-        if not sel:
-            return None
-        # CTKTreeview selection returns index, item returns values directly
-        return int(self.tree.item(sel[0], "values")[0])
-
-    def add(self):
-        self._form()
-
-    def edit(self):
-        sid = self._selected_id()
-        if sid is None:
-            return CTkMessagebox(title="Suppliers", message="Select a row.")
-        self._form(sid)
-
-    def delete(self):
-        sid = self._selected_id()
-        if sid is None:
-            return CTkMessagebox(title="Suppliers", message="Select a row.")
-        msg_box = CTkMessagebox(
-            title="Confirm", message="Delete supplier?", option_1="No", option_2="Yes"
-        )
-        if msg_box.get() == "Yes":
-            execute_query("DELETE FROM suppliers WHERE id = ?", (sid,))
-        self.load()  # Reload current page after deletion
-
-    def _form(self, sid=None):
-        data = {
-            "name": "",
-            "contact_person": "",
-            "address": "",
-            "email": "",
-            "phone": "",
-        }
-        if sid:
-            row = fetch_all("SELECT * FROM suppliers WHERE id = ?", (sid,))
-            if row:
-                data.update(row[0])
-
-        win = ctk.CTkToplevel(self.root)
-        win.title("Supplier")
-        win.geometry("500x450")
-        win.grid_rowconfigure(0, weight=1)  # frm takes expandable space
-        win.grid_rowconfigure(1, weight=0)  # btns takes minimal space
-        win.grid_columnconfigure(0, weight=1)
-
-        frm = ctk.CTkFrame(win, fg_color="transparent")
-        frm.grid(row=0, column=0, sticky="nsew", padx=20, pady=20) # Changed from pack to grid, added padding
+        self.items_per_page = 15
         
-        entries = {}
-        for i, (lbl, key) in enumerate(
-            [
-                ("Name", "name"),
-                ("Contact Person", "contact_person"),
-                ("Phone", "phone"),
-                ("Email", "email"),
-                ("Address", "address"),
-            ]
-        ):
-            ctk.CTkLabel(frm, text=lbl, font=("Arial", 14)).grid(row=i, column=0, sticky="w", pady=8, padx=5) # Increased font, pady, padx
-            ent = ctk.CTkEntry(frm, width=300, height=30, font=("Arial", 14)) # Increased width, height, font
-            ent.grid(row=i, column=1, sticky="ew", pady=8, padx=12) # Increased pady, padx
-            ent.insert(0, data.get(key, "") or "")
-            entries[key] = ent
-        frm.columnconfigure(1, weight=1)
+        self.setup_ui()
+        self.load_data()
+
+    def setup_ui(self):
+        # Header
+        header = ctk.CTkFrame(self.root, fg_color="transparent")
+        header.pack(fill="x", padx=25, pady=(20, 10))
+        ctk.CTkLabel(header, text="🏢 Supplier Management", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
+        
+        ctk.CTkButton(
+            header, text="➕ Add New Supplier", width=150, height=35, corner_radius=8,
+            fg_color=self.accent_color, hover_color="#2563eb", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.add_supplier
+        ).pack(side="right")
+
+        # Main Content Card
+        self.card = ctk.CTkFrame(self.root, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        self.card.pack(fill="both", expand=True, padx=25, pady=10)
+
+        # Search Bar inside card
+        search_row = ctk.CTkFrame(self.card, fg_color="transparent")
+        search_row.pack(fill="x", padx=20, pady=15)
+        
+        self.search_ent = ctk.CTkEntry(search_row, placeholder_text="Search by name or contact...", width=300, height=35)
+        self.search_ent.pack(side="left")
+        self.search_ent.bind("<KeyRelease>", lambda e: self.load_data(1))
+
+        # Table
+        cols = ("id", "name", "contact", "phone", "email", "actions")
+        col_widths = {"id": 60, "name": 200, "contact": 150, "phone": 120, "email": 180, "actions": 100}
+        self.tree = CTKTreeview(self.card, columns=cols, column_widths=col_widths, height=20, action_callback=self.on_action)
+        self.tree.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+
+        # Pagination Footer
+        self.footer = ctk.CTkFrame(self.card, fg_color="transparent", height=50)
+        self.footer.pack(fill="x", padx=20, pady=10)
+        
+        self.prev_btn = ctk.CTkButton(self.footer, text="Previous", width=80, height=30, command=self.prev_page)
+        self.prev_btn.pack(side="left")
+        
+        self.page_lbl = ctk.CTkLabel(self.footer, text="Page 1 of 1", font=ctk.CTkFont(size=12, weight="bold"))
+        self.page_lbl.pack(side="left", padx=20)
+        
+        self.next_btn = ctk.CTkButton(self.footer, text="Next", width=80, height=30, command=self.next_page)
+        self.next_btn.pack(side="left")
+
+    def load_data(self, page=None):
+        if page: self.current_page = page
+        offset = (self.current_page - 1) * self.items_per_page
+        
+        search = f"%{self.search_ent.get()}%"
+        
+        # Count total
+        count_row = fetch_one("SELECT COUNT(*) as total FROM suppliers WHERE name LIKE ? OR contact_person LIKE ?", (search, search))
+        total_items = count_row["total"] if count_row else 0
+        total_pages = max(1, (total_items + self.items_per_page - 1) // self.items_per_page)
+        
+        if self.current_page > total_pages: self.current_page = total_pages
+        
+        self.tree._data = []
+        rows = fetch_all("""
+            SELECT id, name, contact_person, phone, email 
+            FROM suppliers 
+            WHERE name LIKE ? OR contact_person LIKE ?
+            ORDER BY id DESC LIMIT ? OFFSET ?
+        """, (search, search, self.items_per_page, offset))
+        
+        for r in rows:
+            actions = [("✏️", "edit"), ("🗑️", "delete")]
+            self.tree.insert("", "end", values=(r["id"], r["name"], r["contact_person"] or "-", r["phone"] or "-", r["email"] or "-", actions))
+        
+        self.tree.refresh_view()
+        self.page_lbl.configure(text=f"Page {self.current_page} of {total_pages}")
+        
+        self.prev_btn.configure(state="normal" if self.current_page > 1 else "disabled")
+        self.next_btn.configure(state="normal" if self.current_page < total_pages else "disabled")
+
+    def prev_page(self): self.load_data(self.current_page - 1)
+    def next_page(self): self.load_data(self.current_page + 1)
+
+    def on_action(self, key, row):
+        if key == "edit": self.edit_supplier(row[0])
+        elif key == "delete": self.delete_supplier(row[0], row[1])
+
+    def add_supplier(self): self._open_form()
+    def edit_supplier(self, sid): self._open_form(sid)
+
+    def delete_supplier(self, sid, name):
+        if CTkMessagebox(master=self.root, title="Confirm", message=f"Delete supplier '{name}'?", option_1="No", option_2="Yes").get() == "Yes":
+            execute_query("DELETE FROM suppliers WHERE id = ?", (sid,))
+            self.load_data()
+
+    def _open_form(self, sid=None):
+        title = "Edit Supplier" if sid else "Add Supplier"
+        dialog = ctk.CTkToplevel(self.root); dialog.title(title); center_toplevel_window(dialog, 500, 500); self.root.after(100, dialog.grab_set)
+        
+        data = fetch_one("SELECT * FROM suppliers WHERE id = ?", (sid,)) if sid else {}
+        
+        cont = ctk.CTkFrame(dialog, fg_color="transparent")
+        cont.pack(fill="both", expand=True, padx=30, pady=30)
+        
+        fields = [("Name", "name"), ("Contact Person", "contact_person"), ("Phone", "phone"), ("Email", "email"), ("Address", "address")]
+        ents = {}
+        for i, (lbl, key) in enumerate(fields):
+            ctk.CTkLabel(cont, text=lbl, font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(5, 2))
+            ent = ctk.CTkEntry(cont, height=35); ent.pack(fill="x", pady=(0, 10))
+            if key in data and data[key]: ent.insert(0, data[key])
+            ents[key] = ent
 
         def save():
-            vals = {k: entries[k].get().strip() for k in entries}
-            if not vals["name"]:
-                return CTkMessagebox(
-                    title="Validation", message="Name required", icon="cancel"
-                )
-            if sid:
-                execute_query(
-                    """
-                    UPDATE suppliers SET name=?, contact_person=?, phone=?, email=?, address=? WHERE id=?
-                """,
-                    (
-                        vals["name"],
-                        vals["contact_person"],
-                        vals["phone"],
-                        vals["email"],
-                        vals["address"],
-                        sid,
-                    ),
-                )
-            else:
-                execute_query(
-                    """
-                    INSERT INTO suppliers (name, contact_person, phone, email, address)
-                    VALUES (?, ?, ?, ?, ?)
-                """,
-                    (
-                        vals["name"],
-                        vals["contact_person"],
-                        vals["phone"],
-                        vals["email"],
-                        vals["address"],
-                    ),
-                )
-            win.destroy()
-            self.load()  # Reload current page after saving
+            v = {k: e.get().strip() for k, e in ents.items()}
+            if not v["name"]: return CTkMessagebox(master=dialog, title="Error", message="Name is required.")
+            try:
+                if sid: execute_query("UPDATE suppliers SET name=?, contact_person=?, phone=?, email=?, address=? WHERE id=?", (v["name"], v["contact_person"], v["phone"], v["email"], v["address"], sid))
+                else: execute_query("INSERT INTO suppliers (name, contact_person, phone, email, address) VALUES (?,?,?,?,?)", (v["name"], v["contact_person"], v["phone"], v["email"], v["address"]))
+                dialog.destroy(); self.load_data()
+            except Exception as e: CTkMessagebox(master=dialog, title="Error", message=str(e))
 
-        btns = ctk.CTkFrame(win, fg_color="transparent") # Changed parent from frm to win
-        btns.grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 20)) # Changed from grid to win, adjusted pady
-        ctk.CTkButton(btns, text="Save", command=save, font=("Arial", 14), height=35).pack(side=ctk.RIGHT, padx=8) # Increased font, padx, height
-        ctk.CTkButton(btns, text="Cancel", command=win.destroy, font=("Arial", 14), height=35).pack(side=ctk.RIGHT) # Increased font, height
+        ctk.CTkButton(cont, text="Save Supplier", fg_color=self.accent_color, height=40, command=save).pack(fill="x", pady=(20, 0))

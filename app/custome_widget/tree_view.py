@@ -1,10 +1,11 @@
 import customtkinter as ctk
 
 class CTKTreeview(ctk.CTkScrollableFrame):
-    def __init__(self, master, columns, show="headings", column_widths=None, **kwargs):
+    def __init__(self, master, columns, show="headings", column_widths=None, action_callback=None, **kwargs):
         super().__init__(master, **kwargs)
         self.all_columns = list(columns)
         self.visible_columns = list(columns)
+        self.action_callback = action_callback # Callback(action_name, row_data)
         self.show = show
         self._data = [] 
         self._widgets = [] 
@@ -17,7 +18,6 @@ class CTKTreeview(ctk.CTkScrollableFrame):
         self.bind_all("<Button-1>", self._clear_selection, add="+")
 
     def setup_grid(self):
-        # Reset weights
         for i in range(len(self.all_columns) + 1):
             self.grid_columnconfigure(i, weight=0, minsize=0)
             
@@ -46,7 +46,6 @@ class CTKTreeview(ctk.CTkScrollableFrame):
             self._heading_widgets.append(separator)
 
     def insert(self, parent, index, values):
-        # values should be a list/tuple matching self.all_columns
         self._data.append(list(values))
 
     def _draw_row(self, row_index, full_values):
@@ -56,26 +55,31 @@ class CTKTreeview(ctk.CTkScrollableFrame):
         visible_values = []
         for col_name in self.visible_columns:
             try:
-                # Find index of column in all_columns
                 full_index = self.all_columns.index(col_name)
-                # Safeguard against short full_values lists
                 if full_index < len(full_values):
-                    visible_values.append(full_values[full_index])
-                else:
-                    visible_values.append("")
-            except (ValueError, IndexError):
-                visible_values.append("")
+                    val = full_values[full_index]
+                    # Check if value is a list/dict of actions
+                    if col_name == "actions" and isinstance(val, list):
+                        actions_frame = ctk.CTkFrame(self, fg_color=bg_color, corner_radius=0)
+                        actions_frame.grid(row=row_index + 2, column=self.visible_columns.index(col_name), sticky="nsew", padx=1, pady=1)
+                        for action_icon, action_key in val:
+                            btn = ctk.CTkButton(
+                                actions_frame, text=action_icon, width=30, height=24,
+                                fg_color="transparent", text_color="#3b82f6", hover_color="#eff6ff",
+                                command=lambda k=action_key, d=full_values: self.action_callback(k, d)
+                            )
+                            btn.pack(side="left", padx=2)
+                        row_widgets.append(actions_frame)
+                        continue
 
-        for col_index, value in enumerate(visible_values):
-            label = ctk.CTkLabel(self, text=str(value), wraplength=150, fg_color=bg_color, corner_radius=0)
-            col_name = self.visible_columns[col_index]
-            width = self.column_widths.get(col_name)
-            if width:
-                label.configure(width=width)
-            
-            label.grid(row=row_index + 2, column=col_index, sticky="nsew", padx=1, pady=1)
-            label.bind("<Button-1>", lambda event, r=row_index: self._on_row_select(r))
-            row_widgets.append(label)
+                    label = ctk.CTkLabel(self, text=str(val), wraplength=150, fg_color=bg_color, corner_radius=0)
+                    width = self.column_widths.get(col_name)
+                    if width: label.configure(width=width)
+                    label.grid(row=row_index + 2, column=self.visible_columns.index(col_name), sticky="nsew", padx=1, pady=1)
+                    label.bind("<Button-1>", lambda event, r=row_index: self._on_row_select(r))
+                    row_widgets.append(label)
+            except: pass
+        
         self._widgets.append(row_widgets)
         
     def refresh_view(self):
@@ -84,7 +88,6 @@ class CTKTreeview(ctk.CTkScrollableFrame):
                 try: w.destroy()
                 except: pass
         self._widgets.clear()
-        
         for w in self._heading_widgets:
             try: w.destroy()
             except: pass
@@ -92,14 +95,12 @@ class CTKTreeview(ctk.CTkScrollableFrame):
         
         self.setup_grid()
         self._create_headings()
-        
         for i, values in enumerate(self._data):
             self._draw_row(i, values)
         self._selected_row_index = -1
 
     def _on_row_select(self, row_index):
-        if self._selected_row_index != -1:
-            self._unhighlight_row(self._selected_row_index)
+        if self._selected_row_index != -1: self._unhighlight_row(self._selected_row_index)
         self._selected_row_index = row_index
         self._highlight_row(self._selected_row_index)
 
@@ -107,12 +108,14 @@ class CTKTreeview(ctk.CTkScrollableFrame):
         if 0 <= row_index < len(self._widgets):
             bg_color = self._get_row_color(row_index)
             for widget in self._widgets[row_index]:
-                widget.configure(fg_color=bg_color)
+                try: widget.configure(fg_color=bg_color)
+                except: pass
 
     def _highlight_row(self, row_index):
         if 0 <= row_index < len(self._widgets):
             for widget in self._widgets[row_index]:
-                widget.configure(fg_color=ctk.ThemeManager.theme["CTkButton"]["hover_color"])
+                try: widget.configure(fg_color=ctk.ThemeManager.theme["CTkButton"]["hover_color"])
+                except: pass
 
     def _clear_selection(self, event=None):
         if self._selected_row_index != -1:

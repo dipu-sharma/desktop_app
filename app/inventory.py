@@ -1,156 +1,169 @@
 import customtkinter as ctk
-# from tkinter import ttk, simpledialog, filedialog # Removed ttk, simpledialog
-import tkinter.filedialog # Keep filedialog for export_inventory
+import tkinter.filedialog
 from CTkMessagebox import CTkMessagebox
-from customtkinter import CTkFont, CTkInputDialog # Import CTkInputDialog
+from customtkinter import CTkFont
 import csv
+import traceback
 
-from utils import center_toplevel_window
+from utils import fetch_all, execute_query, center_toplevel_window, format_currency, sync_all_inventory
 from app.custome_widget.tree_view import CTKTreeview
-
 
 class InventoryWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
-        self.master.title("Inventory Management")
-        center_toplevel_window(self.master, 950, 600)
-        self.master.configure(fg_color='#f5f5f5')
-
-        self.inventory = [
-            ('M001', 'Paracetamol', 'Pain Relief', 120, 20, '✅ In Stock'),
-            ('M002', 'Amoxicillin', 'Antibiotic', 45, 30, '✅ In Stock'),
-            ('M003', 'Vitamin C', 'Supplements', 12, 15, '⚠️ Low Stock'),
-            ('M004', 'Ibuprofen', 'Pain Relief', 80, 20, '✅ In Stock'),
-            ('M005', 'Omeprazole', 'Digestive', 60, 25, '✅ In Stock'),
-            ('M006', 'Aspirin', 'Pain Relief', 200, 30, '✅ In Stock'),
-            ('M007', 'Loratadine', 'Allergy', 30, 20, '✅ In Stock'),
-            ('M008', 'Metformin', 'Diabetes', 25, 30, '⚠️ Low Stock'),
-            ('M009', 'Atorvastatin', 'Cholesterol', 18, 15, '⚠️ Low Stock'),
-        ]
+        
+        # Styling
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
 
         self.setup_ui()
+        self.load_inventory()
 
     def setup_ui(self):
-        # --- Header ---
-        header_frame = ctk.CTkFrame(self.master, fg_color="transparent")
-        header_frame.pack(fill='x', padx=20, pady=10)
-
-        ctk.CTkLabel(
-            header_frame,
-            text="💊 Inventory Management",
-            font=CTkFont(family="Helvetica", size=18, weight="bold"),
-        ).pack(side='left')
-
-        ctk.CTkButton(header_frame, text="Back to Main", command=self.master.destroy).pack(side='right')
-
-        # --- Treeview ---
-        tree_frame = ctk.CTkFrame(self.master)
-        tree_frame.pack(fill='both', expand=True, padx=20, pady=10)
-
-        columns = ('id', 'name', 'category', 'stock', 'min_stock', 'status')
-        # Replaced ttk.Treeview with CTKTreeview
-        self.tree = CTKTreeview(tree_frame, columns=columns, show='headings', height=15)
-        self.tree.pack(fill='both', expand=True)
-
-        self.refresh_tree()
-
-        # --- Action Buttons ---
-        action_frame = ctk.CTkFrame(self.master, fg_color="transparent")
-        action_frame.pack(fill='x', padx=20, pady=10)
-
-        ctk.CTkButton(action_frame, text="➕ Add New Item", command=self.add_item).pack(side='left', padx=5)
-        ctk.CTkButton(action_frame, text="✏️ Update Stock", command=self.update_stock).pack(side='left', padx=5)
-        ctk.CTkButton(action_frame, text="📤 Export Inventory", command=self.export_inventory).pack(side='right', padx=5)
-
-    def refresh_tree(self):
-        """Refresh TreeView with current inventory"""
-        self.tree._data = [] # Clear internal data
+        # Header
+        header = ctk.CTkFrame(self.master, fg_color="transparent")
+        header.pack(fill="x", padx=25, pady=(20, 10))
         
-        for item in self.inventory:
-            self.tree.insert('', 'end', values=item)
+        ctk.CTkLabel(header, text="📦 Real-time Inventory", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
 
-        self.tree.refresh_view() # Refresh after inserting all rows
-        # CTKTreeview does not support tags like ttk.Treeview for background/foreground coloring
-        # For custom coloring, you would need to modify the CTKTreeview class or apply directly to CTkLabels
+        ctk.CTkButton(
+            header, text="🔄 Refresh & Sync", width=120, height=35, corner_radius=8,
+            fg_color="#10b981", hover_color="#059669", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.sync_inventory
+        ).pack(side="right")
 
-    def add_item(self):
-        """Add new inventory item"""
-        id_dialog = CTkInputDialog(text="Enter Item ID:", title="Add Item")
-        id_ = id_dialog.get_input()
-        if not id_: return
+        # Top Controls Card
+        controls = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        controls.pack(fill="x", padx=25, pady=10)
 
-        name_dialog = CTkInputDialog(text="Enter Medicine Name:", title="Add Item")
-        name = name_dialog.get_input()
-        if not name: return
+        ctk.CTkLabel(controls, text="Search Inventory:", font=ctk.CTkFont(weight="bold")).pack(side="left", padx=(20, 10), pady=15)
+        self.search_entry = ctk.CTkEntry(controls, placeholder_text="Filter by name, category or batch...", width=300, height=35)
+        self.search_entry.pack(side="left", padx=5)
+        self.search_entry.bind("<KeyRelease>", lambda e: self.filter_inventory())
 
-        category_dialog = CTkInputDialog(text="Enter Category:", title="Add Item")
-        category = category_dialog.get_input()
-        if not category: return
+        ctk.CTkButton(
+            controls, text="📤 Export CSV", width=120, height=35, corner_radius=8,
+            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            hover_color="#f1f5f9", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.export_inventory
+        ).pack(side="right", padx=20)
 
-        stock_dialog = CTkInputDialog(text="Enter Stock Quantity:", title="Add Item")
-        stock_str = stock_dialog.get_input()
-        if not stock_str: return
+        # Table Card
+        table_card = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        table_card.pack(fill="both", expand=True, padx=25, pady=10)
+
+        cols = ("id", "name", "batch", "category", "current_stock", "min_stock", "status")
+        col_widths = {"id": 70, "name": 200, "batch": 120, "category": 120, "current_stock": 90, "min_stock": 90, "status": 130}
+        self.tree = CTKTreeview(table_card, columns=cols, column_widths=col_widths, height=20)
+        self.tree.pack(fill="both", expand=True, padx=20, pady=20)
+
+        # Bottom Actions
+        actions = ctk.CTkFrame(self.master, fg_color="transparent")
+        actions.pack(fill="x", padx=25, pady=(5, 25))
+
+        ctk.CTkButton(
+            actions, text="✏️ Update Stock Levels", width=180, height=40, corner_radius=8,
+            fg_color=self.accent_color, hover_color="#2563eb", font=ctk.CTkFont(size=13, weight="bold"),
+            command=self.update_stock_dialog
+        ).pack(side="left")
+
+    def load_inventory(self):
         try:
-            stock = int(stock_str)
-        except ValueError:
-            CTkMessagebox(title="Error", message="Invalid stock quantity", icon="cancel")
-            return
+            # Sync missing inventory records first
+            execute_query("""
+                INSERT OR IGNORE INTO inventory (product_id, current_stock, minimum_stock)
+                SELECT id, 0, 10 FROM products
+            """)
 
-        min_stock_dialog = CTkInputDialog(text="Enter Minimum Stock:", title="Add Item")
-        min_stock_str = min_stock_dialog.get_input()
-        if not min_stock_str: return
-        try:
-            min_stock = int(min_stock_str)
-        except ValueError:
-            CTkMessagebox(title="Error", message="Invalid minimum stock quantity", icon="cancel")
-            return
+            # Query products with their batch numbers and inventory stock
+            query = """
+                SELECT p.id, p.name, p.batch_number as batch, c.name as category, 
+                       COALESCE(i.current_stock, 0) as current_stock, 
+                       COALESCE(i.minimum_stock, 10) as min_stock
+                FROM products p
+                LEFT JOIN inventory i ON p.id = i.product_id
+                LEFT JOIN categories c ON p.category = c.id
+                ORDER BY p.name ASC
+            """
+            self.raw_data = fetch_all(query)
+            self.display_data(self.raw_data)
+        except Exception as e:
+            traceback.print_exc()
+            CTkMessagebox(master=self.master, title="Error", message=f"Failed to load inventory: {e}")
 
-        status = "⚠️ Low Stock" if stock < min_stock else "✅ In Stock"
-        self.inventory.append((id_, name, category, stock, min_stock, status))
-        self.refresh_tree()
-        CTkMessagebox(title="Item Added", message=f"Item {name} added to inventory.")
+    def sync_inventory(self):
+        if sync_all_inventory():
+            self.load_inventory()
+            CTkMessagebox(master=self.master, title="Success", message="Inventory recalculated from purchase and sales history.")
 
-    def update_stock(self):
-        """Update stock for selected item"""
-        selected_indices = self.tree.selection()
-        if not selected_indices:
-            CTkMessagebox(title="Update Stock", message="Please select an item first.", icon="warning")
-            return
+    def display_data(self, rows):
+        self.tree._data = []
+        for r in rows:
+            stock = r['current_stock']
+            min_s = r['min_stock']
+            status = "✅ Healthy" if stock >= min_s else "⚠️ Low Stock"
+            if stock <= 0: status = "❌ Out of Stock"
+            
+            self.tree.insert("", "end", values=(r['id'], r['name'], r.get('batch','-'), r.get('category','-'), stock, min_s, status))
+        self.tree.refresh_view()
 
-        # CTKTreeview selection returns index
-        selected_row_index = selected_indices[0]
-        item_values = self.tree.item(selected_row_index, 'values') # Get current values
+    def filter_inventory(self):
+        term = self.search_entry.get().lower()
+        filtered = [r for r in self.raw_data if term in r['name'].lower() or term in (r['category'] or "").lower() or term in (r.get('batch') or "").lower()]
+        self.display_data(filtered)
 
-        initial_stock = item_values[3] # Stock is at index 3
-        new_stock_dialog = CTkInputDialog(text=f"Enter new stock for {item_values[1]}:", 
-                                          title="Update Stock", initial_value=str(initial_stock))
-        new_stock_str = new_stock_dialog.get_input()
+    def update_stock_dialog(self):
+        sel = self.tree.selection()
+        if not sel:
+            return CTkMessagebox(master=self.master, title="Wait", message="Please select a product from the list.")
+        
+        row_data = self.tree.item(sel[0], "values")
+        p_id = row_data[0]
+        p_name = row_data[1]
 
-        if new_stock_str is not None:
+        dialog = ctk.CTkToplevel(self.master)
+        dialog.title(f"Update Stock: {p_name}")
+        center_toplevel_window(dialog, 400, 300)
+        self.master.after(100, dialog.grab_set)
+
+        ctk.CTkLabel(dialog, text=f"Product: {p_name}", font=ctk.CTkFont(weight="bold")).pack(pady=(30, 10))
+        
+        ctk.CTkLabel(dialog, text="Current Stock:").pack()
+        stock_ent = ctk.CTkEntry(dialog, width=200)
+        stock_ent.pack(pady=5)
+        stock_ent.insert(0, str(row_data[4]))
+
+        ctk.CTkLabel(dialog, text="Minimum (Alert) Stock:").pack()
+        min_ent = ctk.CTkEntry(dialog, width=200)
+        min_ent.pack(pady=5)
+        min_ent.insert(0, str(row_data[5]))
+
+        def save():
             try:
-                new_stock = int(new_stock_str)
-                min_stock = int(item_values[4]) # Min stock is at index 4
-                status = "⚠️ Low Stock" if new_stock < min_stock else "✅ In Stock"
+                new_s = int(stock_ent.get())
+                new_m = int(min_ent.get())
+                execute_query("UPDATE inventory SET current_stock=?, minimum_stock=? WHERE product_id=?", (new_s, new_m, p_id))
+                self.load_inventory()
+                dialog.destroy()
+                CTkMessagebox(master=self.master, title="Success", message="Stock levels updated.")
+            except:
+                CTkMessagebox(master=dialog, title="Error", message="Please enter valid numbers.")
 
-                # Update inventory list (assuming item_values[0] is the unique ID)
-                for i, item in enumerate(self.inventory):
-                    if item[0] == item_values[0]: # Match by ID
-                        self.inventory[i] = (item[0], item[1], item[2], new_stock, min_stock, status)
-                        break
-                self.refresh_tree()
-                CTkMessagebox(title="Stock Updated", message=f"Stock for {item_values[1]} updated to {new_stock}.")
-            except ValueError:
-                CTkMessagebox(title="Error", message="Invalid stock value entered.", icon="cancel")
+        ctk.CTkButton(dialog, text="Save Changes", command=save, fg_color=self.accent_color).pack(pady=20)
 
     def export_inventory(self):
-        """Export inventory data to CSV"""
         file_path = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV Files","*.csv")])
         if file_path:
-            with open(file_path, "w", newline="") as f:
-                writer = csv.writer(f)
-                writer.writerow(["ID", "Name", "Category", "Stock", "Min Stock", "Status"])
-                for row in self.inventory:
-                    writer.writerow(row)
-            CTkMessagebox(title="Export Successful", message=f"Inventory exported to {file_path}")
-
+            try:
+                with open(file_path, "w", newline="") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(["ID", "Name", "Batch", "Category", "Current Stock", "Minimum Stock"])
+                    for r in self.raw_data:
+                        writer.writerow([r['id'], r['name'], r.get('batch','-'), r.get('category','-'), r['current_stock'], r['min_stock']])
+                CTkMessagebox(master=self.master, title="Success", message=f"Exported to {file_path}")
+            except Exception as e:
+                CTkMessagebox(master=self.master, title="Error", message=str(e))

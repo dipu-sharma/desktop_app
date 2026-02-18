@@ -141,6 +141,29 @@ def create_bill(customer_id: Optional[int], items: Iterable[dict]) -> int:
         execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
     return bill_id
 
+def update_bill(bill_id: int, customer_id: Optional[int], items: Iterable[dict]) -> bool:
+    # 1. Reverse old stock changes
+    old_items = fetch_all("SELECT product_id, quantity FROM bill_items WHERE bill_id = ?", (bill_id,))
+    for item in old_items:
+        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
+    
+    # 2. Delete old items
+    execute_query("DELETE FROM bill_items WHERE bill_id = ?", (bill_id,))
+    
+    # 3. Update bill header
+    total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+    execute_query("UPDATE bills SET customer_id = ?, total_amount = ? WHERE id = ?", (customer_id, total, bill_id))
+    
+    # 4. Insert new items and update stock
+    for it in items:
+        execute_query("""
+            INSERT INTO bill_items (bill_id, product_id, quantity, price)
+            VALUES (?, ?, ?, ?)
+        """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+    
+    return True
+
 
 def create_purchase(supplier_id: int, items: Iterable[dict], notes: str = "") -> int:
     total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
@@ -156,6 +179,46 @@ def create_purchase(supplier_id: int, items: Iterable[dict], notes: str = "") ->
         # increase stock
         execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
     return pid
+
+def update_purchase(purchase_id: int, supplier_id: int, items: Iterable[dict], notes: str = "") -> bool:
+    # 1. Reverse old stock changes
+    old_items = fetch_all("SELECT product_id, quantity FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
+    for item in old_items:
+        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
+    
+    # 2. Delete old items
+    execute_query("DELETE FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
+    
+    # 3. Update purchase header
+    total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+    execute_query("UPDATE purchases SET supplier_id = ?, total_amount = ?, notes = ? WHERE id = ?", (supplier_id, total, notes, purchase_id))
+    
+    # 4. Insert new items and update stock
+    for it in items:
+        execute_query("""
+            INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
+            VALUES (?, ?, ?, ?)
+        """, (purchase_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+    
+    return True
+
+def sync_all_inventory():
+    """Recalculates all inventory stock from scratch based on purchases and bills."""
+    # 1. Reset all stock to 0
+    execute_query("UPDATE inventory SET current_stock = 0")
+    
+    # 2. Add stock from all purchase items
+    purchases = fetch_all("SELECT product_id, SUM(quantity) as total_in FROM purchase_items GROUP BY product_id")
+    for p in purchases:
+        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (p['total_in'], p['product_id']))
+        
+    # 3. Subtract stock from all bill items
+    sales = fetch_all("SELECT product_id, SUM(quantity) as total_out FROM bill_items GROUP BY product_id")
+    for s in sales:
+        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (s['total_out'], s['product_id']))
+    
+    return True
 
 
 def record_payment(bill_id: int, amount: float, method: str, reference: str = "") -> int:

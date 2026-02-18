@@ -223,6 +223,10 @@ class ProductsWindow:
         try:
             execute_query("INSERT INTO products (id, name, category, manufacturer, batch_number, hsn_number, packaging, product_mrp, product_price, product_unit_price, packing_size, product_unit, product_expiry, prescription_required, tax_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", 
                 (self.get_next_id(), data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"]), float(data["product_price"]), float(data["product_unit_price"]), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"])))
+            
+            # Initialize inventory for the new product
+            execute_query("INSERT OR IGNORE INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, 0, 10)", (data["id"],))
+            
             self.load_products(); dialog.destroy()
             CTkMessagebox(master=self.master, title="Success", message="Product saved!")
         except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e), icon="cancel")

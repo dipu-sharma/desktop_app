@@ -1,213 +1,297 @@
 import customtkinter as ctk
-
-# from tkinter import ttk # Removed ttk import
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, create_purchase, format_currency, center_toplevel_window
+from utils import fetch_all, fetch_one, create_purchase, update_purchase, format_currency, center_toplevel_window
 from app.custome_widget.tree_view import CTKTreeview
-
+import traceback
 
 class PurchasesWindow:
-    def __init__(self, root, app):
+    def __init__(self, master, app):
+        self.master = master
         self.app = app
-        self.root = root
-        self.root.title("Purchases (Stock In)")
-        center_toplevel_window(self.root, 920, 560)
+        self.edit_id = None # Track if we are editing an existing purchase
+        
+        # Colors & Styling
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
 
-        main = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent")
-        main.pack(fill=ctk.BOTH, expand=True)
-
-        # Supplier + notes
-        head = ctk.CTkFrame(main, fg_color="transparent")
-        head.pack(fill=ctk.X)
-        ctk.CTkLabel(head, text="Supplier:").pack(side=ctk.LEFT)
-        self.supplier_var = ctk.StringVar()
-        self.supplier_cb = ctk.CTkComboBox(
-            head, variable=self.supplier_var, state="readonly", width=40, values=[]
-        )  # values will be set later
-        self.supplier_cb.pack(side=ctk.LEFT, padx=6)
-
-        ctk.CTkLabel(head, text="Notes:").pack(side=ctk.LEFT, padx=6)
-        self.notes_var = ctk.StringVar()
-        ctk.CTkEntry(head, textvariable=self.notes_var).pack(
-            side=ctk.LEFT, fill=ctk.X, expand=True
-        )
-
-        # Items grid - Replaced ttk.Treeview with CTKTreeview
-        column_widths = {
-            "product": 280,
-            "qty": 80,
-            "price": 100,
-            "subtotal": 120,
-            "mid": 1,  # hidden technical column, keep it small
-        }
-        self.items = CTKTreeview(
-            main,
-            columns=("product", "qty", "price", "subtotal", "mid"),
-            show="headings",
-            height=12,
-            column_widths=column_widths,
-        )
-        # CTKTreeview handles headings and column setup internally
-        self.items.pack(fill=ctk.BOTH, expand=True)
-        # Hidden technical column 'mid' is handled by storing data directly in CTKTreeview
-
-        buttons = ctk.CTkFrame(main, fg_color="transparent")
-        buttons.pack(fill=ctk.X, pady=6)
-        ctk.CTkButton(buttons, text="Add Item", command=self.add_item_dialog).pack(
-            side=ctk.LEFT
-        )
-        ctk.CTkButton(
-            buttons, text="Remove Selected", command=self.remove_selected
-        ).pack(side=ctk.LEFT, padx=6)
-        ctk.CTkButton(buttons, text="Save Purchase", command=self.save_purchase).pack(
-            side=ctk.RIGHT
-        )
-
-        self.total_lbl = ctk.CTkLabel(main, text="Total: ₹0.00", anchor="e")
-        self.total_lbl.pack(fill=ctk.X)
-
+        # UI Setup
+        self.setup_ui()
         self.load_suppliers()
 
+    def setup_ui(self):
+        # Top Container (Two Columns: New Order & Last Bill)
+        top_grid = ctk.CTkFrame(self.master, fg_color="transparent")
+        top_grid.pack(fill="x", padx=25, pady=(20, 10))
+        top_grid.grid_columnconfigure(0, weight=2)
+        top_grid.grid_columnconfigure(1, weight=1)
+
+        # 1. Left: Order Details
+        self.order_details_card = ctk.CTkFrame(top_grid, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        self.order_details_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        
+        self.order_title = ctk.CTkLabel(self.order_details_card, text="📦 New Purchase Order", font=ctk.CTkFont(size=16, weight="bold"))
+        self.order_title.pack(anchor="w", padx=20, pady=(15, 10))
+
+        # Supplier
+        supp_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
+        supp_row.pack(fill="x", padx=20, pady=5)
+        ctk.CTkLabel(supp_row, text="Supplier:", width=80, anchor="w").pack(side="left")
+        self.supplier_var = ctk.StringVar(value="Select Supplier")
+        self.supplier_menu = ctk.CTkOptionMenu(
+            supp_row, variable=self.supplier_var, width=250,
+            command=self.on_supplier_selected
+        )
+        self.supplier_menu.pack(side="left")
+
+        # Notes
+        notes_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
+        notes_row.pack(fill="x", padx=20, pady=(5, 15))
+        ctk.CTkLabel(notes_row, text="Notes:", width=80, anchor="w").pack(side="left")
+        self.notes_entry = ctk.CTkEntry(notes_row, placeholder_text="Order details...", height=35)
+        self.notes_entry.pack(side="left", fill="x", expand=True)
+
+        # 2. Right: Last Bill Info
+        self.last_bill_card = ctk.CTkFrame(top_grid, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color, cursor="hand2")
+        self.last_bill_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        self.last_bill_card.bind("<Button-1>", lambda e: self.load_purchase_for_edit())
+        
+        ctk.CTkLabel(self.last_bill_card, text="📜 Last Purchase Info", font=ctk.CTkFont(size=14, weight="bold")).pack(anchor="w", padx=20, pady=(15, 5))
+        self.last_bill_info = ctk.CTkLabel(self.last_bill_card, text="Select a supplier to view history", text_color=self.text_muted, justify="left", wraplength=250)
+        self.last_bill_info.pack(anchor="w", padx=20, pady=5)
+        self.last_bill_info.bind("<Button-1>", lambda e: self.load_purchase_for_edit())
+        
+        self.click_tip = ctk.CTkLabel(self.last_bill_card, text="(Click to edit this bill)", font=ctk.CTkFont(size=10, slant="italic"), text_color="gray")
+
+        # Items Table Card
+        table_card = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        table_card.pack(fill="both", expand=True, padx=25, pady=10)
+
+        table_header = ctk.CTkFrame(table_card, fg_color="transparent")
+        table_header.pack(fill="x", padx=20, pady=15)
+        ctk.CTkLabel(table_header, text="Items List", font=ctk.CTkFont(size=15, weight="bold")).pack(side="left")
+        
+        ctk.CTkButton(table_header, text="➕ Add Item", width=100, command=self.add_item_dialog, fg_color=self.accent_color).pack(side="right", padx=5)
+        ctk.CTkButton(table_header, text="✏️ Edit Item", width=100, command=self.edit_item_dialog, fg_color="#f1f5f9", text_color=self.text_main).pack(side="right", padx=5)
+        ctk.CTkButton(table_header, text="🗑️ Remove", width=80, command=self.remove_selected, fg_color="#fff1f2", text_color="#e11d48").pack(side="right", padx=5)
+
+        self.cols = ("product", "qty", "price", "subtotal", "mid")
+        col_widths = {"product": 300, "qty": 100, "price": 120, "subtotal": 150, "mid": 0}
+        self.items_tree = CTKTreeview(table_card, columns=self.cols, column_widths=col_widths, height=12)
+        self.items_tree.set_visible_columns(["product", "qty", "price", "subtotal"])
+        self.items_tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+
+        # Bottom Summary
+        summary = ctk.CTkFrame(self.master, fg_color="transparent")
+        summary.pack(fill="x", padx=25, pady=(5, 25))
+
+        self.total_lbl = ctk.CTkLabel(summary, text="Grand Total: ₹0.00", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.accent_color)
+        self.total_lbl.pack(side="left")
+
+        self.save_btn = ctk.CTkButton(
+            summary, text="✅ Save Purchase Order", width=200, height=45, corner_radius=10,
+            fg_color="#10b981", hover_color="#059669", font=ctk.CTkFont(size=14, weight="bold"),
+            command=self.save_purchase
+        )
+        self.save_btn.pack(side="right")
+
+        self.new_btn = ctk.CTkButton(
+            summary, text="🆕 New Order", width=120, height=45, corner_radius=10,
+            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            command=self.reset_form
+        )
+        self.new_btn.pack(side="right", padx=10)
+
     def load_suppliers(self):
-        rows = fetch_all("SELECT id, name FROM suppliers ORDER BY name")
-        self.suppliers = rows
-        # CTkComboBox takes values as a list directly
-        self.supplier_cb.configure(values=[f"{r['id']} - {r['name']}" for r in rows])
+        try:
+            rows = fetch_all("SELECT id, name FROM suppliers ORDER BY name")
+            vals = [f"{r['id']} - {r['name']}" for r in rows]
+            if vals: self.supplier_menu.configure(values=vals)
+        except: pass
+
+    def on_supplier_selected(self, val):
+        self.edit_id = None
+        self.order_title.configure(text="📦 New Purchase Order")
+        self.save_btn.configure(text="✅ Save Purchase Order")
+        
+        try:
+            s_id = val.split(" - ")[0]
+            last_p = fetch_one("""
+                SELECT id, purchase_date, total_amount, notes 
+                FROM purchases 
+                WHERE supplier_id = ? 
+                ORDER BY purchase_date DESC LIMIT 1
+            """, (s_id,))
+            
+            if last_p:
+                self.last_purchase_data = last_p
+                info = f"Order ID: #{last_p['id']}\nDate: {last_p['purchase_date']}\nAmount: {format_currency(last_p['total_amount'])}"
+                self.last_bill_info.configure(text=info, text_color=self.text_main)
+                self.click_tip.pack(anchor="w", padx=20)
+            else:
+                self.last_purchase_data = None
+                self.last_bill_info.configure(text="No previous purchases found.", text_color=self.text_muted)
+                self.click_tip.pack_forget()
+        except:
+            self.last_bill_info.configure(text="Error loading history.")
+
+    def load_purchase_for_edit(self):
+        if not hasattr(self, 'last_purchase_data') or not self.last_purchase_data:
+            return
+
+        p = self.last_purchase_data
+        msg = CTkMessagebox(master=self.master, title="Edit Bill", message=f"Do you want to edit Purchase Order #{p['id']}?", option_1="No", option_2="Yes")
+        if msg.get() != "Yes": return
+
+        self.edit_id = p['id']
+        self.order_title.configure(text=f"✏️ Editing Purchase Order #{self.edit_id}")
+        self.save_btn.configure(text="💾 Update Purchase Order")
+        
+        # Load Notes
+        self.notes_entry.delete(0, "end")
+        self.notes_entry.insert(0, p['notes'] or "")
+
+        # Load Items
+        try:
+            items = fetch_all("""
+                SELECT pi.product_id, p.name, pi.quantity, pi.price 
+                FROM purchase_items pi
+                JOIN products p ON pi.product_id = p.id
+                WHERE pi.purchase_id = ?
+            """, (self.edit_id,))
+            
+            self.items_tree._data = []
+            for it in items:
+                subt = it['quantity'] * it['price']
+                self.items_tree.insert("", "end", values=(it['name'], it['quantity'], f"{it['price']:.2f}", f"{subt:.2f}", it['product_id']))
+            
+            self.items_tree.refresh_view()
+            self.update_total()
+        except Exception as e:
+            CTkMessagebox(master=self.master, title="Error", message=f"Failed to load items: {e}")
+
+    def reset_form(self):
+        self.edit_id = None
+        self.order_title.configure(text="📦 New Purchase Order")
+        self.save_btn.configure(text="✅ Save Purchase Order")
+        self.items_tree._data = []
+        self.items_tree.refresh_view()
+        self.update_total()
+        self.notes_entry.delete(0, "end")
+        self.supplier_var.set("Select Supplier")
+        self.last_bill_info.configure(text="Select a supplier to view history", text_color=self.text_muted)
+        self.click_tip.pack_forget()
+
+    def _open_dialog(self, title, initial_values=None, callback=None):
+        products = fetch_all("SELECT id, name, product_price FROM products ORDER BY name")
+        if not products: return CTkMessagebox(master=self.master, title="Error", message="No products found.")
+
+        dialog = ctk.CTkToplevel(self.master)
+        dialog.title(title)
+        center_toplevel_window(dialog, 450, 400)
+        self.master.after(100, dialog.grab_set)
+
+        container = ctk.CTkFrame(dialog, fg_color="transparent")
+        container.pack(fill="both", expand=True, padx=30, pady=30)
+
+        ctk.CTkLabel(container, text="Select Product:").pack(anchor="w")
+        
+        default_prod = "Select Product"
+        if initial_values:
+            default_prod = f"{initial_values[4]} - {initial_values[0]}"
+            
+        prod_var = ctk.StringVar(value=default_prod)
+        prod_menu = ctk.CTkOptionMenu(container, variable=prod_var, values=[f"{m['id']} - {m['name']}" for m in products], width=350)
+        prod_menu.pack(pady=(0, 15))
+
+        ctk.CTkLabel(container, text="Quantity:").pack(anchor="w")
+        qty_ent = ctk.CTkEntry(container, height=35)
+        qty_ent.pack(fill="x", pady=(0, 15))
+        qty_ent.insert(0, str(initial_values[1]) if initial_values else "1")
+
+        ctk.CTkLabel(container, text="Purchase Price (per unit):").pack(anchor="w")
+        price_ent = ctk.CTkEntry(container, height=35)
+        price_ent.pack(fill="x", pady=(0, 25))
+        if initial_values:
+            price_ent.insert(0, str(initial_values[2]))
+
+        def on_prod_change(v):
+            if not initial_values: # Only auto-fill if adding new
+                p_id = v.split(" - ")[0]
+                p = next((m for m in products if str(m["id"]) == p_id), None)
+                if p: 
+                    price_ent.delete(0, "end")
+                    price_ent.insert(0, str(p["product_price"]))
+        prod_menu.configure(command=on_prod_change)
+
+        def submit():
+            try:
+                if prod_var.get() == "Select Product": throw
+                mid = prod_var.get().split(" - ")[0]
+                name = prod_var.get().split(" - ")[1]
+                qty = int(qty_ent.get())
+                price = float(price_ent.get())
+                callback(name, qty, price, mid)
+                dialog.destroy()
+            except: CTkMessagebox(master=dialog, title="Error", message="Invalid entry.")
+
+        btn_txt = "Update Item" if initial_values else "Add Item"
+        ctk.CTkButton(container, text=btn_txt, fg_color=self.accent_color, command=submit).pack(fill="x")
 
     def add_item_dialog(self):
-        products = fetch_all(
-            "SELECT id, name, product_price FROM products ORDER BY name"
-        )
-        if not products:
-            return CTkMessagebox(
-                title="Purchases", message="No products found. Add products first."
-            )
-
-        win = ctk.CTkToplevel(self.root)
-        win.title("Add Item")
-        frm = ctk.CTkFrame(win, fg_color="transparent")
-        frm.pack(fill=ctk.BOTH, expand=True)
-
-        ctk.CTkLabel(frm, text="Product:").grid(row=0, column=0, sticky="w")
-        med_var = ctk.StringVar()
-        med_cb = ctk.CTkComboBox(
-            frm,
-            textvariable=med_var,
-            state="readonly",
-            width=40,
-            values=[f"{m['id']} - {m['name']}" for m in products],
-        )
-        med_cb.grid(row=0, column=1, sticky="ew", padx=6)
-
-        ctk.CTkLabel(frm, text="Quantity:").grid(row=1, column=0, sticky="w")
-        qty_var = ctk.StringVar(value="1")
-        ctk.CTkEntry(frm, textvariable=qty_var).grid(
-            row=1, column=1, sticky="ew", padx=6
-        )
-
-        ctk.CTkLabel(frm, text="Price (per unit):").grid(row=2, column=0, sticky="w")
-        price_var = ctk.StringVar(
-            value=str(products[0]["product_price"] if products else "0")
-        )
-        ctk.CTkEntry(frm, textvariable=price_var).grid(
-            row=2, column=1, sticky="ew", padx=6
-        )
-
-        frm.columnconfigure(1, weight=1)
-
-        def add():
-            if not med_var.get():
-                return CTkMessagebox(
-                    title="Validation", message="Select product.", icon="cancel"
-                )
-            mid = med_var.get().split(" - ")[0]
-            name = next((m["name"] for m in products if m["id"] == mid), mid)
-            try:
-                qty = int(qty_var.get())
-                price = float(price_var.get())
-                if qty <= 0 or price < 0:
-                    raise ValueError()
-            except Exception:
-                return CTkMessagebox(
-                    title="Validation",
-                    message="Invalid quantity or price.",
-                    icon="cancel",
-                )
-            subtotal = qty * price
-            self.items.insert(
-                "", ctk.END, values=(name, qty, f"{price}", f"{subtotal}", mid)
-            )
-            self.items.refresh_view()  # Refresh CTKTreeview after insert
+        def on_add(name, qty, price, mid):
+            subt = qty * price
+            self.items_tree.insert("", "end", values=(name, qty, f"{price:.2f}", f"{subt:.2f}", mid))
+            self.items_tree.refresh_view()
             self.update_total()
-            win.destroy()
+        self._open_dialog("Add Purchase Item", callback=on_add)
 
-        btns = ctk.CTkFrame(frm, fg_color="transparent")
-        btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=8)
-        ctk.CTkButton(btns, text="Add", command=add).pack(side=ctk.RIGHT, padx=4)
-        ctk.CTkButton(btns, text="Cancel", command=win.destroy).pack(side=ctk.RIGHT)
+    def edit_item_dialog(self):
+        sel = self.items_tree.selection()
+        if not sel:
+            return CTkMessagebox(master=self.master, title="Wait", message="Please select an item to edit.")
+        
+        idx = sel[0]
+        vals = self.items_tree.item(idx, "values")
+        
+        def on_update(name, qty, price, mid):
+            subt = qty * price
+            self.items_tree._data[idx] = [name, qty, f"{price:.2f}", f"{subt:.2f}", mid]
+            self.items_tree.refresh_view()
+            self.update_total()
+        
+        self._open_dialog("Edit Item", initial_values=vals, callback=on_update)
 
     def remove_selected(self):
-        sel_indices = self.items.selection()
-        if not sel_indices:
-            return  # No item selected
-
-        # CTKTreeview selection returns index, so we need to remove by index
-        # Iterate in reverse order to avoid issues with changing indices
-        for index in sorted(sel_indices, reverse=True):
-            self.items.delete(index)
-
-        self.items.refresh_view()  # Refresh after deletion
-        self.update_total()
+        sel = self.items_tree.selection()
+        if sel: self.items_tree.delete(sel[0]); self.update_total()
 
     def update_total(self):
         total = 0.0
-        # Iterate through the internal data of CTKTreeview to calculate total
-        for item_values in self.items._data:
-            # Assuming values are (product_name, qty, price, subtotal, mid)
-            qty_index = 1  # Index for quantity
-            price_index = 2  # Index for price
-            try:
-                qty = int(item_values[qty_index])
-                price = float(item_values[price_index])
-                total += qty * price
-            except (ValueError, IndexError):
-                # Handle cases where data might be malformed or indices are wrong
-                pass
-        self.total_lbl.configure(
-            text=f"Total: {format_currency(total)}"
-        )  # Use .configure
+        for row in self.items_tree._data:
+            try: total += float(row[3])
+            except: pass
+        self.total_lbl.configure(text=f"Grand Total: {format_currency(total)}")
 
     def save_purchase(self):
-        if not self.supplier_var.get():
-            return CTkMessagebox(
-                title="Validation", message="Select a supplier", icon="cancel"
-            )
-        if not self.items._data:  # Check internal _data for items
-            return CTkMessagebox(
-                title="Validation", message="Add at least one item", icon="cancel"
-            )
+        if self.supplier_var.get() == "Select Supplier": return CTkMessagebox(master=self.master, title="Error", message="Select supplier.")
+        if not self.items_tree._data: return CTkMessagebox(master=self.master, title="Error", message="Add items.")
 
-        supplier_id = int(self.supplier_var.get().split(" - ")[0])
-        notes = self.notes_var.get().strip()
-        items = []
-        # Iterate through the internal data of CTKTreeview
-        for item_values in self.items._data:
-            # Assuming values are (product_name, qty, price, subtotal, mid)
-            product_id_index = 4  # Index for 'mid' (product_id)
-            quantity_index = 1  # Index for quantity
-            price_index = 2  # Index for price
-            items.append(
-                {
-                    "product_id": int(item_values[product_id_index]),
-                    "quantity": int(item_values[quantity_index]),
-                    "price": float(item_values[price_index]),
-                }
-            )
-        pid = create_purchase(supplier_id, items, notes)
-        CTkMessagebox(
-            title="Purchases", message=f"Purchase saved (ID: {pid}). Stock updated."
-        )
-        # clear
-        self.items._data = []  # Clear internal data
-        self.items.refresh_view()  # Refresh view
-        self.update_total()
+        try:
+            supplier_id = int(self.supplier_var.get().split(" - ")[0])
+            notes = self.notes_entry.get().strip()
+            items_list = [{"product_id": str(row[4]), "quantity": int(row[1]), "price": float(row[2])} for row in self.items_tree._data]
+            
+            if self.edit_id:
+                update_purchase(self.edit_id, supplier_id, items_list, notes)
+                CTkMessagebox(master=self.master, title="Success", message=f"Purchase Order #{self.edit_id} updated successfully.")
+            else:
+                pid = create_purchase(supplier_id, items_list, notes)
+                CTkMessagebox(master=self.master, title="Success", message=f"Purchase Order #{pid} saved. Inventory updated.")
+            
+            self.reset_form()
+        except Exception as e:
+            traceback.print_exc()
+            CTkMessagebox(master=self.master, title="Error", message=str(e))

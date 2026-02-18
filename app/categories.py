@@ -148,7 +148,7 @@ class CategoryWindow:
                     parent_var.set(cat["name"])
                     break
         
-        parent_optionmenu = ctk.CTkComboBox(form_frame, values=parent_options, variable=parent_var, width=200)
+        parent_optionmenu = ctk.CTkOptionMenu(form_frame, values=parent_options, variable=parent_var, width=200)
         parent_optionmenu.grid(row=row_idx, column=1, sticky="ew", padx=5, pady=5)
 
 

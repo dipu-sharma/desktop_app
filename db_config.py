@@ -282,12 +282,42 @@ def migration_v8_create_candidates_table(cur: sqlite3.Cursor):
     """)
 
 
+def migration_v9_inventory_fix(cur: sqlite3.Cursor):
+    """Ensures inventory table has unique product_id and merges duplicates."""
+    print("Applying migration v9: Fixing inventory duplicates and adding UNIQUE constraint...")
+    
+    # 1. Create a temporary table with merged data
+    cur.execute("""
+    CREATE TABLE inventory_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id TEXT NOT NULL UNIQUE,
+        minimum_stock INTEGER NOT NULL DEFAULT 10,
+        current_stock INTEGER NOT NULL DEFAULT 0,
+        reorder_level INTEGER NOT NULL DEFAULT 15,
+        last_updated TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )
+    """)
+    
+    # 2. Insert merged data from old table
+    cur.execute("""
+    INSERT INTO inventory_new (product_id, current_stock, minimum_stock, reorder_level)
+    SELECT product_id, SUM(current_stock), MIN(minimum_stock), MAX(reorder_level)
+    FROM inventory
+    GROUP BY product_id
+    """)
+    
+    # 3. Swap tables
+    cur.execute("DROP TABLE inventory")
+    cur.execute("ALTER TABLE inventory_new RENAME TO inventory")
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
     (2, migration_v2_add_sub_business_type_to_users),
     (3, migration_v3_add_app_settings_table),
-    (8, migration_v8_create_candidates_table), # New migration
+    (8, migration_v8_create_candidates_table),
+    (9, migration_v9_inventory_fix),
 ]
 
 def init_db():
