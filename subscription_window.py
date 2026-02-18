@@ -46,7 +46,7 @@ class SubscriptionWindow(ctk.CTkToplevel):
                 justify="center"
             ).pack(pady=(0, 20))
             
-            ctk.CTkButton(self, text="Close Application", command=self.master.destroy).pack(pady=(0, 10))
+            ctk.CTkButton(self, text="Close Application", command=self.destroy).pack(pady=(0, 10))
 
         elif self.remaining_days > 0:
             title_text = "Trial Version"
@@ -89,11 +89,7 @@ class SubscriptionWindow(ctk.CTkToplevel):
                 wraplength=350, # Wrap text
                 justify="center"
             ).pack(pady=(0, 20))
-            ctk.CTkButton(self, text="Close Application", command=self.master.destroy).pack(pady=(0, 10))
+            ctk.CTkButton(self, text="Close Application", command=self.destroy).pack(pady=(0, 10))
 
     def on_closing(self):
-        # If trial expired or license invalid, force close the app
-        if (self.remaining_days <= 0) or (self.license_status and not self.license_status.is_valid):
-            self.master.destroy()
-        else:
-            self.destroy() # Allow closing for non-expired trial or if license is valid (shouldn't happen here)
+        self.destroy()

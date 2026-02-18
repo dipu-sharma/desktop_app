@@ -262,11 +262,32 @@ def migration_v3_add_app_settings_table(cur: sqlite3.Cursor):
     """)
 
 
+def migration_v8_create_candidates_table(cur: sqlite3.Cursor):
+    """Creates the candidates table."""
+    print("Applying migration v8: Creating candidates table...")
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS candidates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        candidate_name TEXT NOT NULL,
+        contact TEXT,
+        email TEXT UNIQUE,
+        location TEXT,
+        experience_years INTEGER,
+        notice_period_days INTEGER,
+        ctc REAL,
+        ectc REAL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+    """)
+
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
     (2, migration_v2_add_sub_business_type_to_users),
     (3, migration_v3_add_app_settings_table),
+    (8, migration_v8_create_candidates_table), # New migration
 ]
 
 def init_db():

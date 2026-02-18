@@ -211,6 +211,25 @@ def center_toplevel_window(window, width, height):
     window.geometry(f"{width}x{height}+{x}+{y}")
 
 
+import customtkinter as ctk
+from CTkMessagebox import CTkMessagebox
+
+def show_auto_closing_messagebox(title, message, timeout=3000, master=None):
+    """
+    Displays a CTkMessagebox that automatically closes after a specified time.
+    """
+    root = ctk.CTk()
+    root.withdraw()  # Hide the root window
+
+    # Schedule the destruction of the root window after the timeout
+    root.after(timeout, root.destroy)
+
+    # Display the CTkMessagebox using the hidden root as its master
+    CTkMessagebox(master=master, title=title, message=message)
+
+    # Start the CustomTkinter event loop for the hidden root
+    root.mainloop()
+
 # Trial Management
 TRIAL_DAYS = 7
 

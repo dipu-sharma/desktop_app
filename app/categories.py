@@ -1,6 +1,6 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, execute_query, center_toplevel_window
+from utils import fetch_all, execute_query, center_toplevel_window, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview # New Import
 
 
@@ -171,12 +171,13 @@ class CategoryWindow:
                     # For now, we'll assume the user won't create obvious circular dependencies.
 
                     execute_query("UPDATE categories SET name = ?, parent_id = ? WHERE id = ?", (new_name, new_parent_id, cat_id))
-                    CTkMessagebox(title="Success", message=f"Category updated to '{new_name}'.")
+                    dialog.destroy()
+                    show_auto_closing_messagebox(title="Success", message=f"Category updated to '{new_name}'.", timeout=30000, master=self.master)
                 else: # Add new
                     execute_query("INSERT INTO categories (name, parent_id) VALUES (?, ?)", (new_name, new_parent_id))
-                    CTkMessagebox(title="Success", message=f"Category '{new_name}' added.")
+                    dialog.destroy()
+                    show_auto_closing_messagebox(title="Success", message=f"Category '{new_name}' added.", timeout=30000, master=self.master)
                 
-                dialog.destroy()
                 self.load_categories()
             except Exception as e:
                 CTkMessagebox(title="Error", message=f"Database error: {e}", icon="cancel")

@@ -23,6 +23,7 @@ from app.payments import PaymentsWindow
 from app.users import UsersWindow
 from app.register import RegisterWindow
 
+
 # Import trial management utilities and subscription window
 from utils import set_install_date_if_not_exists, is_trial_expired, get_remaining_trial_days
 from subscription_window import SubscriptionWindow
@@ -94,71 +95,131 @@ class DS_APP:
         # Pass the trial status AND license status to the MainWindow
         self.main_window_instance = MainWindow(main_win, self, self.is_trial_expired_status, self.is_licensed, self.license_status) # Modified
 
-    def show_products_window(self):
-        products_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(products_win)
-        ProductsWindow(products_win, self)
+    def show_products_window(self, master=None):
+        if master is None:
+            products_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(products_win)
+            ProductsWindow(products_win, self)
+        else:
+            ProductsWindow(master, self)
 
-    def show_sales_window(self):
-        sales_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(sales_win)
-        SalesWindow(sales_win, self)
+    def show_sales_window(self, master=None):
+        if master is None:
+            sales_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(sales_win)
+            SalesWindow(sales_win, self)
+        else:
+            SalesWindow(master, self)
 
-    def show_inventory_window(self):
-        inventory_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(inventory_win)
-        InventoryWindow(inventory_win, self)
+    def show_inventory_window(self, master=None):
+        if master is None:
+            inventory_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(inventory_win)
+            InventoryWindow(inventory_win, self)
+        else:
+            InventoryWindow(master, self)
 
-    def show_reports_window(self):
-        reports_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(reports_win)
-        ReportsWindow(reports_win, self)
+    def show_reports_window(self, master=None):
+        if master is None:
+            reports_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(reports_win)
+            ReportsWindow(reports_win, self)
+        else:
+            ReportsWindow(master, self)
 
-    def show_settings_window(self):
-        settings_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(settings_win)
-        SettingsWindow(settings_win, self)
+    def show_settings_window(self, master=None):
+        if master is None:
+            settings_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(settings_win)
+            SettingsWindow(settings_win, self)
+        else:
+            SettingsWindow(master, self)
 
-    def show_customers_window(self):
-        customers_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(customers_win)
-        CustomersWindow(customers_win, self)
+    def show_customers_window(self, master=None):
+        if master is None:
+            customers_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(customers_win)
+            CustomersWindow(customers_win, self)
+        else:
+            CustomersWindow(master, self)
 
-    def show_suppliers_window(self):
-        suppliers_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(suppliers_win)
-        SuppliersWindow(suppliers_win, self)
+    def show_suppliers_window(self, master=None):
+        if master is None:
+            suppliers_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(suppliers_win)
+            SuppliersWindow(suppliers_win, self)
+        else:
+            SuppliersWindow(master, self)
 
-    def show_purchases_window(self):
-        purchases_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(purchases_win)
-        PurchasesWindow(purchases_win, self)
+    def show_purchases_window(self, master=None):
+        if master is None:
+            purchases_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(purchases_win)
+            PurchasesWindow(purchases_win, self)
+        else:
+            PurchasesWindow(master, self)
 
-    def show_prescriptions_window(self):
-        prescriptions_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(prescriptions_win)
-        PrescriptionsWindow(prescriptions_win, self)
+    def show_prescriptions_window(self, master=None):
+        if master is None:
+            prescriptions_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(prescriptions_win)
+            PrescriptionsWindow(prescriptions_win, self)
+        else:
+            PrescriptionsWindow(master, self)
 
-    def show_payments_window(self):
-        payments_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(payments_win)
-        PaymentsWindow(payments_win, self)
+    def show_payments_window(self, master=None):
+        if master is None:
+            payments_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(payments_win)
+            PaymentsWindow(payments_win, self)
+        else:
+            PaymentsWindow(master, self)
 
-    def show_users_window(self):
-        users_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(users_win)
-        UsersWindow(users_win, self)
+    def show_users_window(self, master=None):
+        if master is None:
+            users_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(users_win)
+            UsersWindow(users_win, self)
+        else:
+            UsersWindow(master, self)
 
-    def show_register_window(self):
-        register_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(register_win)
-        RegisterWindow(register_win, self)
+    def show_register_window(self, master=None):
+        if master is None:
+            register_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(register_win)
+            RegisterWindow(register_win, self)
+        else:
+            RegisterWindow(master, self)
 
-    def show_categories_window(self):
-        categories_win = ctk.CTkToplevel(self.root)
-        self.set_close_protocol(categories_win)
-        from app.categories import CategoryWindow # Import here to avoid circular dependency
-        CategoryWindow(categories_win, self)
+    def show_categories_window(self, master=None):
+        if master is None:
+            categories_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(categories_win)
+            from app.categories import CategoryWindow # Import here to avoid circular dependency
+            CategoryWindow(categories_win, self)
+        else:
+            from app.categories import CategoryWindow
+            CategoryWindow(master, self)
+
+    def show_taxes_window(self, master=None):
+        if master is None:
+            taxes_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(taxes_win)
+            from app.taxes import TaxWindow # Import here to avoid circular dependency
+            TaxWindow(taxes_win, self)
+        else:
+            from app.taxes import TaxWindow
+            TaxWindow(master, self)
+
+    def show_units_window(self, master=None):
+        if master is None:
+            units_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(units_win)
+            from app.units import UnitWindow # Import here to avoid circular dependency
+            UnitWindow(units_win, self)
+        else:
+            from app.units import UnitWindow
+            UnitWindow(master, self)
 
     # ---------------- Backup ---------------- #
 

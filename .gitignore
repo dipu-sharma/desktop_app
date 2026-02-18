@@ -17,3 +17,5 @@ temp.py
 config.ini
 *.db
 ds_app.db
+
+docs/
