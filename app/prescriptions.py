@@ -1,187 +1,172 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, execute_query, center_toplevel_window
+from utils import fetch_all, fetch_one, execute_query, center_toplevel_window
 from app.custome_widget.tree_view import CTKTreeview
-
+import traceback
 
 class PrescriptionsWindow:
-    def __init__(self, root, app):
+    def __init__(self, master, app):
+        self.master = master
         self.app = app
-        self.root = root
-        self.root.title("Prescriptions")
-        center_toplevel_window(self.root, 900, 540)
+        
+        # Styling
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
 
-        header = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent")
-        header.pack(fill=ctk.X)
-        ctk.CTkLabel(header, text="Customer:").pack(side=ctk.LEFT)
-        # self.customer_var = ctk.StringVar() # No longer needed
-        self.customer_cb = ctk.CTkComboBox(
-            header, state="readonly", width=40, values=[]
-        )  # Removed textvariable
-        self.customer_cb.pack(side=ctk.LEFT, padx=6)
-
-        ctk.CTkLabel(header, text="Doctor:").pack(side=ctk.LEFT)
-        # self.doctor_var = ctk.StringVar() # No longer needed
-        self.doctor_cb = ctk.CTkComboBox(
-            header, state="readonly", width=30, values=[]
-        )  # Removed textvariable
-        self.doctor_cb.pack(side=ctk.LEFT, padx=6)
-
-        ctk.CTkLabel(header, text="Notes:").pack(side=ctk.LEFT)
-        self.notes_var = ctk.StringVar()
-        ctk.CTkEntry(header, textvariable=self.notes_var).pack(
-            side=ctk.LEFT, fill=ctk.X, expand=True, padx=6
-        )
-
-        ctk.CTkLabel(root, text="Products (dosage/duration)").pack(anchor="w", padx=8)
-        # Replaced ttk.Treeview with CTKTreeview
-        column_widths = {"product": 320, "dosage": 160, "duration": 160, "mid": 1}
-        self.items = CTKTreeview(
-            root,
-            columns=("product", "dosage", "duration", "mid"),
-            show="headings",
-            height=14,
-            column_widths=column_widths,
-        )
-        self.items.pack(fill=ctk.BOTH, expand=True, padx=8)
-
-        btns = ctk.CTkFrame(root, corner_radius=0, fg_color="transparent")
-        btns.pack(fill=ctk.X)
-        ctk.CTkButton(btns, text="Add Item", command=self.add_item_dialog).pack(
-            side=ctk.LEFT
-        )
-        ctk.CTkButton(btns, text="Remove", command=self.remove_selected).pack(
-            side=ctk.LEFT, padx=6
-        )
-        ctk.CTkButton(btns, text="Save Prescription", command=self.save_rx).pack(
-            side=ctk.RIGHT
-        )
-
+        self.setup_ui()
         self.load_refs()
+
+    def setup_ui(self):
+        # Header with Tabs
+        header = ctk.CTkFrame(self.master, fg_color="transparent")
+        header.pack(fill="x", padx=25, pady=(20, 10))
+        
+        ctk.CTkLabel(header, text="📜 Prescription Management", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
+
+        tab_nav = ctk.CTkFrame(self.master, fg_color="transparent")
+        tab_nav.pack(fill="x", padx=25, pady=5)
+        
+        self.tab_btns = {}
+        for tab in ["New Prescription", "History"]:
+            btn = ctk.CTkButton(
+                tab_nav, text=tab, width=150, height=38, corner_radius=10,
+                fg_color="transparent", text_color=self.text_muted, hover_color="#f1f5f9",
+                font=ctk.CTkFont(size=13, weight="bold"),
+                command=lambda t=tab: self.switch_tab(t)
+            )
+            btn.pack(side="left", padx=(0, 8))
+            self.tab_btns[tab] = btn
+
+        self.content_frame = ctk.CTkFrame(self.master, fg_color="transparent")
+        self.content_frame.pack(fill="both", expand=True)
+        self.switch_tab("New Prescription")
+
+    def switch_tab(self, tab_name):
+        for widget in self.content_frame.winfo_children(): widget.destroy()
+        for name, btn in self.tab_btns.items():
+            if name == tab_name: btn.configure(fg_color=self.card_bg, text_color=self.accent_color, border_width=1, border_color=self.border_color)
+            else: btn.configure(fg_color="transparent", text_color=self.text_muted, border_width=0)
+        
+        if tab_name == "New Prescription": self.setup_new_rx()
+        else: self.setup_history()
+
+    def setup_new_rx(self):
+        # Top card for customer/doctor info
+        info_card = ctk.CTkFrame(self.content_frame, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        info_card.pack(fill="x", padx=25, pady=10)
+        
+        grid = ctk.CTkFrame(info_card, fg_color="transparent")
+        grid.pack(padx=20, pady=20, fill="x")
+        grid.grid_columnconfigure((1, 3), weight=1)
+
+        # Row 1: Customer & Doctor
+        ctk.CTkLabel(grid, text="Customer:", font=ctk.CTkFont(weight="bold")).grid(row=0, column=0, sticky="w", padx=(0, 10))
+        self.customer_var = ctk.StringVar(value="Select Customer")
+        self.customer_menu = ctk.CTkOptionMenu(grid, variable=self.customer_var, width=200); self.customer_menu.grid(row=0, column=1, sticky="ew", padx=10)
+
+        ctk.CTkLabel(grid, text="Doctor:", font=ctk.CTkFont(weight="bold")).grid(row=0, column=2, sticky="w", padx=(20, 10))
+        self.doctor_var = ctk.StringVar(value="Select Doctor")
+        self.doctor_menu = ctk.CTkOptionMenu(grid, variable=self.doctor_var, width=200); self.doctor_menu.grid(row=0, column=3, sticky="ew", padx=10)
+
+        # Row 2: Notes
+        ctk.CTkLabel(grid, text="Notes:", font=ctk.CTkFont(weight="bold")).grid(row=1, column=0, sticky="nw", padx=(0, 10), pady=(15, 0))
+        self.notes_ent = ctk.CTkEntry(grid, placeholder_text="Clinical notes, advice...", height=35); self.notes_ent.grid(row=1, column=1, columnspan=3, sticky="ew", padx=10, pady=(15, 0))
+
+        # Items Table Card
+        table_card = ctk.CTkFrame(self.content_frame, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        table_card.pack(fill="both", expand=True, padx=25, pady=10)
+
+        t_head = ctk.CTkFrame(table_card, fg_color="transparent"); t_head.pack(fill="x", padx=20, pady=15)
+        ctk.CTkLabel(t_head, text="Prescribed Medications", font=ctk.CTkFont(size=15, weight="bold")).pack(side="left")
+        ctk.CTkButton(t_head, text="➕ Add Med", width=100, fg_color=self.accent_color, command=self.add_item_dialog).pack(side="right")
+        ctk.CTkButton(t_head, text="🗑️", width=40, fg_color="#fff1f2", text_color="#e11d48", command=self.remove_item).pack(side="right", padx=5)
+
+        self.rx_tree = CTKTreeview(table_card, columns=("product", "dosage", "duration", "mid"), column_widths={"product": 300, "dosage": 150, "duration": 150, "mid": 0}, height=12)
+        self.rx_tree.set_visible_columns(["product", "dosage", "duration"])
+        self.rx_tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+
+        # Bottom Action
+        ctk.CTkButton(self.content_frame, text="✅ Save & Print Prescription", height=45, corner_radius=10, fg_color="#10b981", command=self.save_rx).pack(pady=20)
 
     def load_refs(self):
         customers = fetch_all("SELECT id, name FROM customers ORDER BY name")
         doctors = fetch_all("SELECT id, name FROM doctors ORDER BY name")
-        customer_names = [f"{c['id']} - {c['name']}" for c in customers]
-        doctor_names = [f"{d['id']} - {d['name']}" for d in doctors]
-
-        self.customer_cb.configure(values=customer_names)
-        if customer_names:
-            self.customer_cb.set(customer_names[0])  # Set initial value
-
-        self.doctor_cb.configure(values=doctor_names)
-        if doctor_names:
-            self.doctor_cb.set(doctor_names[0])  # Set initial value
-
         self.products = fetch_all("SELECT id, name FROM products ORDER BY name")
+        
+        c_vals = [f"{c['id']} - {c['name']}" for c in customers]
+        d_vals = [f"{d['id']} - {d['name']}" for d in doctors]
+        
+        if hasattr(self, 'customer_menu'):
+            if c_vals: self.customer_menu.configure(values=c_vals)
+            if d_vals: self.doctor_menu.configure(values=d_vals)
 
     def add_item_dialog(self):
-        if not self.products:
-            return CTkMessagebox(
-                title="Prescriptions", message="No products available."
-            )
-        win = ctk.CTkToplevel(self.root)
-        win.title("Add RX Item")
-        frm = ctk.CTkFrame(win, fg_color="transparent")
-        frm.pack(fill=ctk.BOTH, expand=True)
+        dialog = ctk.CTkToplevel(self.master); dialog.title("Add Rx Item"); center_toplevel_window(dialog, 450, 400); self.master.after(100, dialog.grab_set)
+        cont = ctk.CTkFrame(dialog, fg_color="transparent"); cont.pack(fill="both", expand=True, padx=30, pady=30)
 
-        ctk.CTkLabel(frm, text="Product:").grid(row=0, column=0, sticky="w")
-        # med_var = ctk.StringVar() # No longer needed
-        product_options = [f"{m['id']} - {m['name']}" for m in self.products]
-        med_cb = ctk.CTkComboBox(
-            frm, state="readonly", width=40, values=product_options
-        )  # Removed textvariable
-        if product_options:
-            med_cb.set(product_options[0])  # Set initial value
-        med_cb.grid(row=0, column=1, sticky="ew", padx=6)
+        ctk.CTkLabel(cont, text="Product:").pack(anchor="w")
+        p_var = ctk.StringVar(value="Select Product")
+        p_menu = ctk.CTkOptionMenu(cont, variable=p_var, values=[f"{m['id']} - {m['name']}" for m in self.products], width=350); p_menu.pack(pady=(0, 15))
 
-        ctk.CTkLabel(frm, text="Dosage:").grid(row=1, column=0, sticky="w")
-        dose_var = ctk.StringVar()
-        ctk.CTkEntry(frm, textvariable=dose_var).grid(
-            row=1, column=1, sticky="ew", padx=6
-        )
+        ctk.CTkLabel(cont, text="Dosage (e.g. 1-0-1):").pack(anchor="w")
+        dose_ent = ctk.CTkEntry(cont, height=35); dose_ent.pack(fill="x", pady=(0, 15))
 
-        ctk.CTkLabel(frm, text="Duration:").grid(row=2, column=0, sticky="w")
-        dur_var = ctk.StringVar()
-        ctk.CTkEntry(frm, textvariable=dur_var).grid(
-            row=2, column=1, sticky="ew", padx=6
-        )
-
-        frm.columnconfigure(1, weight=1)
+        ctk.CTkLabel(cont, text="Duration (e.g. 5 Days):").pack(anchor="w")
+        dur_ent = ctk.CTkEntry(cont, height=35); dur_ent.pack(fill="x", pady=(0, 25))
 
         def add():
-            # if not med_var.get(): return CTkMessagebox(title="Validation", message="Select product.", icon="cancel")
-            if not med_cb.get():
-                return CTkMessagebox(
-                    title="Validation", message="Select product.", icon="cancel"
-                )
-            mid = med_cb.get().split(" - ")[0]  # Use med_cb.get()
-            name = next((m["name"] for m in self.products if m["id"] == mid), mid)
-            self.items.insert(
-                "",
-                ctk.END,
-                values=(name, dose_var.get().strip(), dur_var.get().strip(), mid),
-            )
-            self.items.refresh_view()  # Refresh CTKTreeview after insert
-            win.destroy()
+            if p_var.get() == "Select Product": return
+            mid = p_var.get().split(" - ")[0]; name = p_var.get().split(" - ")[1]
+            self.rx_tree.insert("", "end", values=(name, dose_ent.get(), dur_ent.get(), mid))
+            self.rx_tree.refresh_view(); dialog.destroy()
 
-        btns = ctk.CTkFrame(frm, fg_color="transparent")
-        btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=8)
-        ctk.CTkButton(btns, text="Add", command=add).pack(side=ctk.RIGHT, padx=4)
-        ctk.CTkButton(btns, text="Cancel", command=win.destroy).pack(side=ctk.RIGHT)
+        ctk.CTkButton(cont, text="Add to Rx", fg_color=self.accent_color, command=add).pack(fill="x")
 
-    def remove_selected(self):
-        sel_indices = self.items.selection()
-        if not sel_indices:
-            return  # No item selected
-
-        # Iterate in reverse order to avoid issues with changing indices
-        for index in sorted(sel_indices, reverse=True):
-            self.items.delete(index)
-
-        self.items.refresh_view()  # Refresh after deletion
+    def remove_item(self):
+        sel = self.rx_tree.selection()
+        if sel: self.rx_tree.delete(sel[0])
 
     def save_rx(self):
-        # if not self.customer_var.get(): return CTkMessagebox(title="Validation", message="Select customer", icon="cancel")
-        if not self.customer_cb.get():
-            return CTkMessagebox(
-                title="Validation", message="Select customer", icon="cancel"
-            )
-        cid = int(self.customer_cb.get().split(" - ")[0])  # Use self.customer_cb.get()
-        did = None
-        # if self.doctor_var.get():
-        if self.doctor_cb.get():  # Use self.doctor_cb.get()
-            did = int(self.doctor_cb.get().split(" - ")[0])  # Use self.doctor_cb.get()
-        notes = self.notes_var.get().strip()
+        if self.customer_var.get() == "Select Customer": return CTkMessagebox(master=self.master, title="Wait", message="Select a customer.")
+        if not self.rx_tree._data: return CTkMessagebox(master=self.master, title="Wait", message="Rx is empty.")
+        
+        try:
+            cid = int(self.customer_var.get().split(" - ")[0])
+            did = int(self.doctor_var.get().split(" - ")[0]) if self.doctor_var.get() != "Select Doctor" else None
+            rx_id = execute_query("INSERT INTO prescriptions (customer_id, doctor_id, notes) VALUES (?, ?, ?)", (cid, did, self.notes_ent.get()))
+            
+            rows = [(rx_id, r[3], r[1], r[2]) for r in self.rx_tree._data]
+            execute_query("INSERT INTO prescription_items (prescription_id, product_id, dosage, duration) VALUES (?, ?, ?, ?)", params=rows, many=True)
+            
+            CTkMessagebox(master=self.master, title="Success", message=f"Prescription #{rx_id} saved.")
+            self.switch_tab("New Prescription")
+        except Exception as e: traceback.print_exc(); CTkMessagebox(master=self.master, title="Error", message=str(e))
 
-        rx_id = execute_query(
-            "INSERT INTO prescriptions (customer_id, doctor_id, notes) VALUES (?, ?, ?)",
-            (cid, did, notes),
-        )
-        rows = []
-        # Iterate through the internal data of CTKTreeview
-        for item_values in self.items._data:
-            # Assuming values are (product, dosage, duration, mid)
-            product_id_index = 3  # Index for 'mid'
-            dosage_index = 1  # Index for dosage
-            duration_index = 2  # Index for duration
-            rows.append(
-                (
-                    rx_id,
-                    item_values[product_id_index],
-                    item_values[dosage_index],
-                    item_values[duration_index],
-                )
-            )
-        if rows:
-            execute_query(
-                """
-                INSERT INTO prescription_items (prescription_id, product_id, dosage, duration)
-                VALUES (?, ?, ?, ?)
-            """,
-                params=rows,
-                many=True,
-            )
-        CTkMessagebox(title="Prescriptions", message=f"Saved prescription #{rx_id}")
-        self.items._data = []  # Clear internal data
-        self.items.refresh_view()  # Refresh view
+    def setup_history(self):
+        card = ctk.CTkFrame(self.content_frame, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        card.pack(fill="both", expand=True, padx=25, pady=20)
+        
+        cols = ("id", "date", "customer", "doctor", "actions")
+        tree = CTKTreeview(card, columns=cols, column_widths={"id": 60, "date": 150, "customer": 200, "doctor": 150, "actions": 80}, action_callback=self.on_history_action)
+        tree.pack(fill="both", expand=True, padx=20, pady=20)
+        
+        rows = fetch_all("""
+            SELECT p.id, p.date, c.name as cname, d.name as dname 
+            FROM prescriptions p 
+            JOIN customers c ON p.customer_id = c.id 
+            LEFT JOIN doctors d ON p.doctor_id = d.id 
+            ORDER BY p.id DESC LIMIT 100
+        """)
+        for r in rows: tree.insert("", "end", values=(r['id'], r['date'], r['cname'], r['dname'] or "-", [("👁️", "view")]))
+        tree.refresh_view()
+
+    def on_history_action(self, key, row):
+        if key == "view": self.view_rx(row[0])
+
+    def view_rx(self, rx_id):
+        dialog = ctk.CTkToplevel(self.master); dialog.title(f"Rx #{rx_id}"); center_toplevel_window(dialog, 500, 600)
+        # Placeholder for detailed view
+        ctk.CTkLabel(dialog, text=f"Prescription Detail View #{rx_id}", font=ctk.CTkFont(size=18, weight="bold")).pack(pady=20)

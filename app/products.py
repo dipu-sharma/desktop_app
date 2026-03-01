@@ -14,25 +14,17 @@ class ProductsWindow:
     def __init__(self, master, app=None):
         self.master = master
         self.app = app
-        self.master.title("Product Management")
-        center_toplevel_window(self.master, 1000, 640)
-        self.master.minsize(900, 560)
-        ctk.set_appearance_mode("light")
+        
+        # Styling
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
 
-        # UI
+        # UI Setup
         self.setup_ui()
-
-        # Data
-        try:
-            self.load_products()
-        except Exception as e:
-            traceback.print_exc()
-            CTkMessagebox(
-                master=self.master,
-                title="DB Error",
-                message=f"Failed to initialize products view:\n{e}",
-                icon="cancel",
-            )
+        self.load_products()
 
     def get_next_id(self) -> str:
         row = fetch_one("SELECT id FROM products WHERE id LIKE 'P%' ORDER BY CAST(SUBSTR(id,2) AS INTEGER) DESC LIMIT 1")
@@ -43,110 +35,105 @@ class ProductsWindow:
         return f"P{num:03d}"
 
     def setup_ui(self):
+        # Header
         header = ctk.CTkFrame(self.master, fg_color="transparent")
-        header.pack(fill="x", padx=12, pady=10)
+        header.pack(fill="x", padx=25, pady=(20, 10))
+        
+        ctk.CTkLabel(header, text="📦 Product Inventory", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
+        
+        ctk.CTkButton(
+            header, text="➕ Add New Product", width=150, height=35, corner_radius=8,
+            fg_color=self.accent_color, hover_color="#2563eb", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.add_product_dialog
+        ).pack(side="right")
 
-        ctk.CTkLabel(header, text="📦 Product Management", font=ctk.CTkFont(size=18, weight="bold")).pack(side="left")
-        ctk.CTkButton(header, text="Back To Main", command=self.master.destroy).pack(side="right")
+        # Main Content Card
+        self.card = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        self.card.pack(fill="both", expand=True, padx=25, pady=10)
 
-        # Controls
-        controls = ctk.CTkFrame(self.master, fg_color="transparent")
-        controls.pack(fill="x", padx=12, pady=(0, 8))
+        # Search Bar & Controls Row
+        search_row = ctk.CTkFrame(self.card, fg_color="transparent")
+        search_row.pack(fill="x", padx=20, pady=15)
+        
+        self.search_entry = ctk.CTkEntry(search_row, placeholder_text="Search name, category, batch...", width=350, height=35)
+        self.search_entry.pack(side="left")
+        self.search_entry.bind("<KeyRelease>", lambda e: self.search_products())
 
-        self.search_entry = ctk.CTkEntry(controls, width=200, placeholder_text="Name or Category")
-        self.search_entry.pack(side="left", padx=6)
-        ctk.CTkButton(controls, text="Search", command=self.search_products, width=80).pack(side="left", padx=4)
-        ctk.CTkButton(controls, text="Add New", command=self.add_product_dialog, width=80).pack(side="right", padx=4)
-        ctk.CTkButton(controls, text="Columns", command=self.toggle_column_selector, width=80).pack(side="right", padx=4)
+        ctk.CTkButton(
+            search_row, text="📊 Columns", width=100, height=35, corner_radius=8,
+            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            command=self.toggle_column_selector
+        ).pack(side="right", padx=(10, 0))
 
-        # Table container
-        container = ctk.CTkFrame(self.master)
-        container.pack(fill="both", expand=True, padx=12, pady=6)
+        ctk.CTkButton(
+            search_row, text="📤 Export", width=100, height=35, corner_radius=8,
+            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            command=self.export_csv
+        ).pack(side="right")
 
-        # Use clean internal keys for columns
+        # Table
         self.columns = [
             "id", "name", "category", "manufacturer", "batch_number", "hsn_number", 
             "packaging", "product_mrp", "product_price", "product_unit_price", 
-            "packing_size", "product_unit", "product_expiry", "prescription_required", "tax_id"
+            "packing_size", "product_unit", "product_expiry", "prescription_required", "tax_id", "actions"
         ]
-        
-        # Initial visible columns
-        self.visible_columns = ["id", "name", "category", "product_mrp", "product_price", "product_expiry"]
+        self.visible_columns = ["id", "name", "category", "batch_number", "product_mrp", "product_price", "product_expiry", "actions"]
 
         product_column_widths = {
-            "id": 60, "name": 150, "category": 100, "product_mrp": 80, 
-            "product_price": 80, "product_expiry": 100, "prescription_required": 80
+            "id": 60, "name": 180, "category": 100, "batch_number": 100,
+            "product_mrp": 80, "product_price": 80, "product_expiry": 100, "actions": 100
         }
         
-        self.tree = CTKTreeview(container, columns=self.columns, column_widths=product_column_widths)
+        self.tree = CTKTreeview(self.card, columns=self.columns, column_widths=product_column_widths, action_callback=self.on_action)
         self.tree.set_visible_columns(self.visible_columns)
-        self.tree.pack(fill="both", expand=True)
+        self.tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
 
-        btns = ctk.CTkFrame(self.master, fg_color="transparent")
-        btns.pack(fill="x", padx=12, pady=8)
-        ctk.CTkButton(btns, text="Edit Selected", command=self.edit_selected).pack(side="left", padx=4)
-        ctk.CTkButton(btns, text="Delete Selected", command=self.delete_selected).pack(side="left", padx=4)
+    def on_action(self, key, row):
+        if key == "edit": self._open_form_with_id(row[0])
+        elif key == "delete": self._delete_with_id(row[0], row[1])
+
+    def _open_form_with_id(self, p_id):
+        values = fetch_one("SELECT * FROM products WHERE id = ?", (p_id,))
+        if values: self._create_form_dialog("Edit Product", values=values, save_callback=self._update_existing)
+
+    def _delete_with_id(self, p_id, name):
+        if CTkMessagebox(master=self.master, title="Confirm", message=f"Delete product {name} ({p_id})?", option_1="No", option_2="Yes").get() == "Yes":
+            execute_query("DELETE FROM products WHERE id=?", (p_id,))
+            execute_query("DELETE FROM inventory WHERE product_id=?", (p_id,))
+            self.load_products()
 
     def toggle_column_selector(self):
-        selector = ctk.CTkToplevel(self.master)
-        selector.title("Select Columns")
-        selector.geometry("300x500")
-        # Delay grab_set to ensure window is viewable
-        self.master.after(100, selector.grab_set)
-
-        scroll = ctk.CTkScrollableFrame(selector)
-        scroll.pack(fill="both", expand=True, padx=10, pady=10)
-
+        selector = ctk.CTkToplevel(self.master); selector.title("Columns"); center_toplevel_window(selector, 300, 500); self.master.after(100, selector.grab_set)
+        scroll = ctk.CTkScrollableFrame(selector); scroll.pack(fill="both", expand=True, padx=10, pady=10)
         self.column_vars = {}
         for col in self.columns:
-            var = ctk.BooleanVar(value=col in self.visible_columns)
-            self.column_vars[col] = var
-            cb = ctk.CTkCheckBox(scroll, text=col.replace("_", " ").capitalize(), variable=var)
-            cb.pack(anchor="w", pady=5)
-
+            if col == "actions": continue
+            var = ctk.BooleanVar(value=col in self.visible_columns); self.column_vars[col] = var
+            ctk.CTkCheckBox(scroll, text=col.replace("_", " ").capitalize(), variable=var).pack(anchor="w", pady=5)
         def apply():
-            self.visible_columns = [col for col, var in self.column_vars.items() if var.get()]
-            self.tree.set_visible_columns(self.visible_columns)
-            selector.destroy()
-
-        ctk.CTkButton(selector, text="Apply", command=apply).pack(pady=10)
+            self.visible_columns = [col for col, var in self.column_vars.items() if var.get()] + ["actions"]
+            self.tree.set_visible_columns(self.visible_columns); selector.destroy()
+        ctk.CTkButton(selector, text="✅ Apply", command=apply).pack(pady=10)
 
     def load_products(self, search_query=""):
         self.tree._data = []
-        # Explicitly alias every column to match self.columns
-        all_columns = (
-            "p.id, p.name, c.name as category, p.manufacturer, p.batch_number, p.hsn_number, "
-            "p.packaging, p.product_mrp, p.product_price, p.product_unit_price, p.packing_size, "
-            "u.name as product_unit, p.product_expiry, p.prescription_required, t.name as tax_id"
-        )
-        query = f"SELECT {all_columns} FROM products p LEFT JOIN categories c ON p.category = c.id LEFT JOIN units u ON p.product_unit = u.id LEFT JOIN taxes t ON p.tax_id = t.id"
+        all_cols = "p.id, p.name, c.name as category, p.manufacturer, p.batch_number, p.hsn_number, p.packaging, p.product_mrp, p.product_price, p.product_unit_price, p.packing_size, u.name as product_unit, p.product_expiry, p.prescription_required, t.name as tax_id"
+        query = f"SELECT {all_cols} FROM products p LEFT JOIN categories c ON p.category = c.id LEFT JOIN units u ON p.product_unit = u.id LEFT JOIN taxes t ON p.tax_id = t.id"
         
         if search_query:
             like = f"%{search_query}%"
-            rows = fetch_all(query + " WHERE p.name LIKE ? OR c.name LIKE ? ORDER BY p.id ASC", (like, like))
+            rows = fetch_all(query + " WHERE p.name LIKE ? OR c.name LIKE ? OR p.batch_number LIKE ? ORDER BY p.id ASC", (like, like, like))
         else:
             rows = fetch_all(query + " ORDER BY p.id ASC")
 
         for row in rows:
-            # Row is a dict from execute_query. Map it to our internal columns list order.
-            display = []
-            for col in self.columns:
-                display.append(row.get(col, ""))
+            display = [row.get(col, "") if col != "actions" else [("✏️", "edit"), ("🗑️", "delete")] for col in self.columns]
             self.tree.insert("", "end", values=display)
         self.tree.refresh_view()
 
-    def search_products(self):
-        self.load_products(self.search_entry.get().strip())
+    def search_products(self): self.load_products(self.search_entry.get().strip())
 
-    def add_product_dialog(self):
-        self._create_form_dialog("Add Product", save_callback=self._save_new)
-
-    def edit_selected(self):
-        sel = self.tree.selection()
-        if not sel: return
-        product_id = self.tree.item(sel[0], "values")[0]
-        values = fetch_one("SELECT * FROM products WHERE id = ?", (product_id,))
-        if values: self._create_form_dialog("Edit Product", values=values, save_callback=self._update_existing)
+    def add_product_dialog(self): self._create_form_dialog("Add Product", save_callback=self._save_new)
 
     def _get_tax_options(self):
         taxes = fetch_all("SELECT id, name, rate FROM taxes ORDER BY name ASC")
@@ -160,89 +147,80 @@ class ProductsWindow:
         units = fetch_all("SELECT name FROM units ORDER BY name ASC")
         return [u["name"] for u in units] if units else ["No Unit"]
 
-    def _get_tax_id_from_name(self, tax_name_with_rate):
-        if tax_name_with_rate == "No Tax": return None
-        match = re.match(r"^(.*) \(([\d.]+)%\)$", tax_name_with_rate)
+    def _get_tax_id_from_name(self, v):
+        if v == "No Tax": return None
+        match = re.match(r"^(.*) \(([\d.]+)%\)$", v)
         if match:
-            tax_db = fetch_one("SELECT id FROM taxes WHERE name = ? AND rate = ?", (match.group(1).strip(), float(match.group(2))))
-            return tax_db["id"] if tax_db else None
+            db = fetch_one("SELECT id FROM taxes WHERE name = ? AND rate = ?", (match.group(1).strip(), float(match.group(2))))
+            return db["id"] if db else None
         return None
 
-    def _get_category_id_from_name(self, name):
-        db = fetch_one("SELECT id FROM categories WHERE name = ?", (name,))
+    def _get_category_id_from_name(self, n):
+        db = fetch_one("SELECT id FROM categories WHERE name = ?", (n,))
         return db["id"] if db else None
 
-    def _get_unit_id_from_name(self, name):
-        db = fetch_one("SELECT id FROM units WHERE name = ?", (name,))
+    def _get_unit_id_from_name(self, n):
+        db = fetch_one("SELECT id FROM units WHERE name = ?", (n,))
         return db["id"] if db else None
 
     def _create_form_dialog(self, title, values=None, save_callback=None):
-        dialog = ctk.CTkToplevel(self.master)
-        dialog.title(title)
-        dialog.geometry("550x700")
-        self.master.after(100, dialog.grab_set)
+        dialog = ctk.CTkToplevel(self.master); dialog.title(title); center_toplevel_window(dialog, 550, 750); self.master.after(100, dialog.grab_set)
+        
+        container = ctk.CTkFrame(dialog, fg_color="transparent"); container.pack(fill="both", expand=True, padx=30, pady=30)
+        frame = ctk.CTkScrollableFrame(container, fg_color="transparent"); frame.pack(fill="both", expand=True)
 
-        frame = ctk.CTkScrollableFrame(dialog)
-        frame.pack(fill="both", expand=True, padx=20, pady=20)
-
-        labels_info = [
-            ("id", "ID"), ("name", "Name"), ("category", "Category", "option"), 
-            ("manufacturer", "Manufacturer"), ("batch_number", "Batch"), ("hsn_number", "HSN"),
-            ("packaging", "Packaging"), ("product_mrp", "MRP"), ("product_price", "Price"),
-            ("product_unit_price", "Unit Price"), ("packing_size", "Size"), 
-            ("product_unit", "Unit", "option"), ("product_expiry", "Expiry (YYYY-MM-DD)"),
-            ("prescription_required", "Prescription", "check"), ("tax_id", "Tax", "option")
+        fields = [
+            ("id", "Product ID"), ("name", "Product Name"), ("category", "Category", "opt"), 
+            ("manufacturer", "Manufacturer"), ("batch_number", "Batch No"), ("hsn_number", "HSN Code"),
+            ("packaging", "Packaging"), ("product_mrp", "MRP"), ("product_price", "Sale Price"),
+            ("product_unit_price", "Purchase Price"), ("packing_size", "Packing Size"), 
+            ("product_unit", "Unit", "opt"), ("product_expiry", "Expiry (YYYY-MM-DD)"),
+            ("prescription_required", "Rx Required", "check"), ("tax_id", "Tax Rate", "opt")
         ]
 
-        entries = {}; vars = {}
-        for i, info in enumerate(labels_info):
-            key = info[0]; label = info[1]; type = info[2] if len(info) > 2 else "entry"
-            ctk.CTkLabel(frame, text=label).grid(row=i, column=0, sticky="w", pady=5)
+        ents = {}; vars = {}
+        for i, info in enumerate(fields):
+            key = info[0]; lbl = info[1]; type = info[2] if len(info) > 2 else "entry"
+            ctk.CTkLabel(frame, text=lbl, font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(5, 2))
             if type == "entry":
-                entries[key] = ctk.CTkEntry(frame, width=300)
-                entries[key].grid(row=i, column=1, padx=10, pady=5)
-                if values: entries[key].insert(0, values[key] or "")
-                if key == "id": entries[key].configure(state="disabled")
-                elif not values and key == "id": entries[key].insert(0, self.get_next_id())
+                ents[key] = ctk.CTkEntry(frame, height=35); ents[key].pack(fill="x", pady=(0, 10))
+                if values: ents[key].insert(0, values[key] or "")
+                if key == "id": ents[key].configure(state="disabled")
+                elif not values and key == "id": ents[key].insert(0, self.get_next_id())
             elif type == "check":
                 vars[key] = ctk.BooleanVar(value=bool(values[key]) if values else False)
-                ctk.CTkCheckBox(frame, text="", variable=vars[key]).grid(row=i, column=1, sticky="w", padx=10)
-            elif type == "option":
+                ctk.CTkCheckBox(frame, text="", variable=vars[key]).pack(anchor="w", pady=(0, 10))
+            elif type == "opt":
                 opts = self._get_tax_options() if key == "tax_id" else (self._get_category_options() if key == "category" else self._get_unit_options())
                 vars[key] = ctk.StringVar(value=opts[0])
-                ctk.CTkOptionMenu(frame, variable=vars[key], values=opts).grid(row=i, column=1, padx=10, pady=5)
+                ctk.CTkOptionMenu(frame, variable=vars[key], values=opts, height=35).pack(fill="x", pady=(0, 10))
 
         def save():
-            data = {k: e.get() for k, e in entries.items()}
-            data.update({k: v.get() for k, v in vars.items()})
+            data = {k: e.get() for k, e in ents.items()}; data.update({k: v.get() for k, v in vars.items()})
             save_callback(data, dialog)
 
-        ctk.CTkButton(dialog, text="Save", command=save).pack(pady=10)
+        ctk.CTkButton(container, text="💾 Save Product", height=45, fg_color="#10b981", command=save).pack(fill="x", pady=(20, 0))
 
     def _save_new(self, data, dialog):
         try:
             execute_query("INSERT INTO products (id, name, category, manufacturer, batch_number, hsn_number, packaging, product_mrp, product_price, product_unit_price, packing_size, product_unit, product_expiry, prescription_required, tax_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", 
-                (self.get_next_id(), data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"]), float(data["product_price"]), float(data["product_unit_price"]), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"])))
-            
-            # Initialize inventory for the new product
+                (self.get_next_id(), data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"] or 0), float(data["product_price"] or 0), float(data["product_unit_price"] or 0), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"])))
             execute_query("INSERT OR IGNORE INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, 0, 10)", (data["id"],))
-            
-            self.load_products(); dialog.destroy()
-            CTkMessagebox(master=self.master, title="Success", message="Product saved!")
-        except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e), icon="cancel")
+            self.load_products(); dialog.destroy(); CTkMessagebox(master=self.master, title="Success", message="Product added!")
+        except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e))
 
     def _update_existing(self, data, dialog):
         try:
             execute_query("UPDATE products SET name=?, category=?, manufacturer=?, batch_number=?, hsn_number=?, packaging=?, product_mrp=?, product_price=?, product_unit_price=?, packing_size=?, product_unit=?, product_expiry=?, prescription_required=?, tax_id=? WHERE id=?", 
-                (data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"]), float(data["product_price"]), float(data["product_unit_price"]), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"]), data["id"]))
-            self.load_products(); dialog.destroy()
-            CTkMessagebox(master=self.master, title="Success", message="Product updated!")
-        except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e), icon="cancel")
+                (data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"] or 0), float(data["product_price"] or 0), float(data["product_unit_price"] or 0), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"]), data["id"]))
+            self.load_products(); dialog.destroy(); CTkMessagebox(master=self.master, title="Success", message="Product updated!")
+        except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e))
 
-    def delete_selected(self):
-        sel = self.tree.selection()
-        if not sel: return
-        product_id = self.tree.item(sel[0], "values")[0]
-        if CTkMessagebox(master=self.master, title="Confirm", message=f"Delete {product_id}?", option_1="No", option_2="Yes").get() == "Yes":
-            execute_query("DELETE FROM products WHERE id=?", (product_id,))
-            self.load_products()
+    def export_csv(self):
+        f = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
+        if f:
+            rows = fetch_all("SELECT * FROM products ORDER BY id ASC")
+            with open(f, "w", newline="") as file:
+                w = csv.writer(file); w.writerow(self.columns[:-1])
+                for r in rows: w.writerow([r.get(c, "") for c in self.columns[:-1]])
+            CTkMessagebox(master=self.master, title="Success", message="Exported successfully")
