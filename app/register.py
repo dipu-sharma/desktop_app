@@ -1,10 +1,12 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from db_config import get_connection
-from utils import fetch_all, execute_query, center_toplevel_window  # New import
-
+from utils import fetch_all, execute_query, center_toplevel_window, show_auto_closing_messagebox
+from app.enums import BusinessType, SubBusinessType, UserRole
+import re
 
 class RegisterWindow:
+
     def __init__(self, master, app):
         self.master = master
         self.app = app
@@ -28,10 +30,10 @@ class RegisterWindow:
             row=0, column=0, pady=(20, 10)
         )
 
-        # Username
-        ctk.CTkLabel(frame, text="Username").grid(row=1, column=0, padx=40, sticky="w")
+        # Email (as Username)
+        ctk.CTkLabel(frame, text="Email Address").grid(row=1, column=0, padx=40, sticky="w")
         self.username_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter username", width=300
+            frame, placeholder_text="Enter your email ID", width=300
         )
         self.username_entry.grid(row=2, column=0, padx=40, pady=(0, 10))
 
@@ -53,8 +55,8 @@ class RegisterWindow:
 
         # Role
         ctk.CTkLabel(frame, text="Role").grid(row=7, column=0, padx=40, sticky="w")
-        self.role_options = ["admin", "pharmacist", "cashier"]
-        self.role_var = ctk.StringVar(value=self.role_options[0])
+        self.role_options = [r.value for r in UserRole]
+        self.role_var = ctk.StringVar(value=UserRole.ADMIN.value)
         self.role_menu = ctk.CTkOptionMenu(
             frame, values=self.role_options, variable=self.role_var
         )
@@ -66,7 +68,7 @@ class RegisterWindow:
         )
         self.business_type_options = self._get_business_type_options()
         self.business_type_var = ctk.StringVar(
-            value=self.business_type_options[0] if self.business_type_options else ""
+            value=BusinessType.PHARMA.value if BusinessType.PHARMA.value in self.business_type_options else (self.business_type_options[0] if self.business_type_options else "")
         )
         self.business_type_menu = ctk.CTkOptionMenu(
             frame, values=self.business_type_options, variable=self.business_type_var
@@ -79,19 +81,13 @@ class RegisterWindow:
         ctk.CTkLabel(frame, text="Sub Business Type").grid(
             row=11, column=0, padx=40, sticky="w"
         )
-        self.sub_business_type_options = [
-            "Retail",
-            "Wholesale",
-            "Distributor",
-            "Manufacturer",
-        ]  # Hardcoded as per schema CHECK constraint
-        self.sub_business_type_var = ctk.StringVar(
-            value=self.sub_business_type_options[0]
-        )
+        self.sub_business_type_options = [SubBusinessType.RETAIL.value, SubBusinessType.WHOLESALE.value]
+        self.sub_business_type_var = ctk.StringVar(value=SubBusinessType.RETAIL.value)
         self.sub_business_type_menu = ctk.CTkOptionMenu(
             frame,
             values=self.sub_business_type_options,
             variable=self.sub_business_type_var,
+            command=self._on_sub_type_change
         )
         self.sub_business_type_menu.grid(
             row=12, column=0, padx=40, pady=(0, 20), sticky="ew"
@@ -106,6 +102,17 @@ class RegisterWindow:
         ctk.CTkButton(
             frame, text="Back to Login", command=self.master.destroy, fg_color="gray"
         ).grid(row=14, column=0, padx=40, pady=(0, 20))
+
+    def _on_sub_type_change(self, value):
+        if value == SubBusinessType.WHOLESALE.value:
+            self.business_type_var.set(BusinessType.PHARMA.value)
+            self.business_type_menu.configure(state="disabled")
+        else:
+            self.business_type_menu.configure(state="normal")
+            if self.business_type_var.get() == BusinessType.PHARMA.value:
+                pass # keep it
+            else:
+                self.business_type_var.set(self.business_type_options[0] if self.business_type_options else "")
 
     def _get_business_type_options(self):
         businesses = fetch_all("SELECT name FROM business_types ORDER BY name ASC")
@@ -127,6 +134,16 @@ class RegisterWindow:
             )
             return
 
+        # Email validation
+        email_pattern = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+        if not re.match(email_pattern, username):
+            CTkMessagebox(
+                title="Registration Error",
+                message="Please enter a valid email address.",
+                icon="cancel",
+            )
+            return
+
         if password != confirm_password:
             CTkMessagebox(
                 title="Registration Error",
@@ -143,10 +160,10 @@ class RegisterWindow:
             )
             return
 
-        if not sub_business_type:
+        if sub_business_type == SubBusinessType.WHOLESALE.value and business_type != BusinessType.PHARMA.value:
             CTkMessagebox(
                 title="Registration Error",
-                message="Sub Business Type is required.",
+                message=f"Wholesale is only available for {BusinessType.PHARMA.value} business type.",
                 icon="cancel",
             )
             return
@@ -169,9 +186,9 @@ class RegisterWindow:
                 "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
                 (username, password, role, business_type, sub_business_type),
             )
-            CTkMessagebox(title="Success", message="User registered successfully!")
             self.master.destroy()  # Close registration window
             self.app.show_login_window()  # Show login window again
+            show_auto_closing_messagebox(master=None, title="Success", message="User registered successfully!")
         except Exception as e:
             CTkMessagebox(
                 title="Database Error",

@@ -1,13 +1,17 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, execute_query, center_toplevel_window, fetch_one
+from utils import fetch_all, execute_query, center_toplevel_window, fetch_one, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
+from app.enums import SubBusinessType
 import traceback
 
 class SuppliersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
+        
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        self.supplier_label = "Manufacturer" if is_wholesale else "Supplier"
         
         # Styling
         self.accent_color = "#3b82f6"
@@ -26,10 +30,10 @@ class SuppliersWindow:
         # Header
         header = ctk.CTkFrame(self.root, fg_color="transparent")
         header.pack(fill="x", padx=25, pady=(20, 10))
-        ctk.CTkLabel(header, text="🏢 Supplier Management", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
+        ctk.CTkLabel(header, text=f"🏢 {self.supplier_label} Management", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
         
         ctk.CTkButton(
-            header, text="➕ Add New Supplier", width=150, height=35, corner_radius=8,
+            header, text=f"➕ Add New {self.supplier_label}", width=150, height=35, corner_radius=8,
             fg_color=self.accent_color, hover_color="#2563eb", font=ctk.CTkFont(size=12, weight="bold"),
             command=self.add_supplier
         ).pack(side="right")
@@ -47,8 +51,14 @@ class SuppliersWindow:
         self.search_ent.bind("<KeyRelease>", lambda e: self.load_data(1))
 
         # Table
-        cols = ("id", "name", "contact", "phone", "email", "actions")
-        col_widths = {"id": 60, "name": 200, "contact": 150, "phone": 120, "email": 180, "actions": 100}
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        if is_wholesale:
+            cols = ("id", "name", "contact", "phone", "gst", "dl", "actions")
+            col_widths = {"id": 60, "name": 200, "contact": 150, "phone": 120, "gst": 140, "dl": 140, "actions": 100}
+        else:
+            cols = ("id", "name", "contact", "phone", "email", "actions")
+            col_widths = {"id": 60, "name": 200, "contact": 150, "phone": 120, "email": 180, "actions": 100}
+        
         self.tree = CTKTreeview(self.card, columns=cols, column_widths=col_widths, height=20, action_callback=self.on_action)
         self.tree.pack(fill="both", expand=True, padx=20, pady=(0, 10))
 
@@ -70,6 +80,7 @@ class SuppliersWindow:
         offset = (self.current_page - 1) * self.items_per_page
         
         search = f"%{self.search_ent.get()}%"
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
         
         # Count total
         count_row = fetch_one("SELECT COUNT(*) as total FROM suppliers WHERE name LIKE ? OR contact_person LIKE ?", (search, search))
@@ -79,16 +90,27 @@ class SuppliersWindow:
         if self.current_page > total_pages: self.current_page = total_pages
         
         self.tree._data = []
-        rows = fetch_all("""
-            SELECT id, name, contact_person, phone, email 
-            FROM suppliers 
-            WHERE name LIKE ? OR contact_person LIKE ?
-            ORDER BY id DESC LIMIT ? OFFSET ?
-        """, (search, search, self.items_per_page, offset))
+        if is_wholesale:
+            rows = fetch_all("""
+                SELECT id, name, contact_person, phone, gst_number, dl_number 
+                FROM suppliers 
+                WHERE name LIKE ? OR contact_person LIKE ? OR gst_number LIKE ?
+                ORDER BY id DESC LIMIT ? OFFSET ?
+            """, (search, search, search, self.items_per_page, offset))
+        else:
+            rows = fetch_all("""
+                SELECT id, name, contact_person, phone, email 
+                FROM suppliers 
+                WHERE name LIKE ? OR contact_person LIKE ?
+                ORDER BY id DESC LIMIT ? OFFSET ?
+            """, (search, search, self.items_per_page, offset))
         
         for r in rows:
             actions = [("✏️", "edit"), ("🗑️", "delete")]
-            self.tree.insert("", "end", values=(r["id"], r["name"], r["contact_person"] or "-", r["phone"] or "-", r["email"] or "-", actions))
+            if is_wholesale:
+                self.tree.insert("", "end", values=(r["id"], r["name"], r["contact_person"] or "-", r["phone"] or "-", r.get("gst_number") or "-", r.get("dl_number") or "-", actions))
+            else:
+                self.tree.insert("", "end", values=(r["id"], r["name"], r["contact_person"] or "-", r["phone"] or "-", r["email"] or "-", actions))
         
         self.tree.refresh_view()
         self.page_lbl.configure(text=f"Page {self.current_page} of {total_pages}")
@@ -107,24 +129,25 @@ class SuppliersWindow:
     def edit_supplier(self, sid): self._open_form(sid)
 
     def delete_supplier(self, sid, name):
-        if CTkMessagebox(master=self.root, title="Confirm", message=f"Delete supplier '{name}'?", option_1="No", option_2="Yes").get() == "Yes":
+        if CTkMessagebox(master=self.root, title="Confirm", message=f"Delete {self.supplier_label.lower()} '{name}'?", option_1="No", option_2="Yes").get() == "Yes":
             execute_query("DELETE FROM suppliers WHERE id = ?", (sid,))
+            show_auto_closing_messagebox(title="Success", message=f"{self.supplier_label} deleted successfully.", master=self.root)
             self.load_data()
 
     def _open_form(self, sid=None):
-        title = "Edit Supplier" if sid else "Add Supplier"
-        dialog = ctk.CTkToplevel(self.root); dialog.title(title); center_toplevel_window(dialog, 500, 500); self.root.after(100, dialog.grab_set)
+        title = f"Edit {self.supplier_label}" if sid else f"Add {self.supplier_label}"
+        dialog = ctk.CTkToplevel(self.root); dialog.title(title); center_toplevel_window(dialog, 500, 600); self.root.after(100, dialog.grab_set)
         
         data = fetch_one("SELECT * FROM suppliers WHERE id = ?", (sid,)) if sid else {}
         
         cont = ctk.CTkFrame(dialog, fg_color="transparent")
         cont.pack(fill="both", expand=True, padx=30, pady=30)
         
-        fields = [("Name", "name"), ("Contact Person", "contact_person"), ("Phone", "phone"), ("Email", "email"), ("Address", "address")]
+        fields = [("Name", "name"), ("Contact Person", "contact_person"), ("Phone", "phone"), ("Email", "email"), ("GST Number (Optional)", "gst_number"), ("DL No (Optional)", "dl_number"), ("Address", "address")]
         ents = {}
         for i, (lbl, key) in enumerate(fields):
-            ctk.CTkLabel(cont, text=lbl, font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(5, 2))
-            ent = ctk.CTkEntry(cont, height=35); ent.pack(fill="x", pady=(0, 10))
+            ctk.CTkLabel(cont, text=lbl, font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(2, 1))
+            ent = ctk.CTkEntry(cont, height=32); ent.pack(fill="x", pady=(0, 5))
             if key in data and data[key]: ent.insert(0, data[key])
             ents[key] = ent
 
@@ -132,9 +155,18 @@ class SuppliersWindow:
             v = {k: e.get().strip() for k, e in ents.items()}
             if not v["name"]: return CTkMessagebox(master=dialog, title="Error", message="Name is required.")
             try:
-                if sid: execute_query("UPDATE suppliers SET name=?, contact_person=?, phone=?, email=?, address=? WHERE id=?", (v["name"], v["contact_person"], v["phone"], v["email"], v["address"], sid))
-                else: execute_query("INSERT INTO suppliers (name, contact_person, phone, email, address) VALUES (?,?,?,?,?)", (v["name"], v["contact_person"], v["phone"], v["email"], v["address"]))
-                dialog.destroy(); self.load_data()
+                if sid: 
+                    execute_query("UPDATE suppliers SET name=?, contact_person=?, phone=?, email=?, gst_number=?, dl_number=?, address=? WHERE id=?", 
+                                 (v["name"], v["contact_person"], v["phone"], v["email"], v.get("gst_number", ""), v.get("dl_number", ""), v["address"], sid))
+                    msg = f"{self.supplier_label} updated successfully."
+                else: 
+                    execute_query("INSERT INTO suppliers (name, contact_person, phone, email, gst_number, dl_number, address) VALUES (?,?,?,?,?,?,?)", 
+                                 (v["name"], v["contact_person"], v["phone"], v["email"], v.get("gst_number", ""), v.get("dl_number", ""), v["address"]))
+                    msg = f"{self.supplier_label} added successfully."
+                
+                dialog.destroy()
+                self.load_data()
+                show_auto_closing_messagebox(title="Success", message=msg, master=self.root)
             except Exception as e: CTkMessagebox(master=dialog, title="Error", message=str(e))
 
-        ctk.CTkButton(cont, text="Save Supplier", fg_color=self.accent_color, height=40, command=save).pack(fill="x", pady=(20, 0))
+        ctk.CTkButton(cont, text=f"Save {self.supplier_label}", fg_color=self.accent_color, height=40, command=save).pack(fill="x", pady=(15, 0))

@@ -6,9 +6,10 @@ from typing import List, Dict, Any, Tuple, Callable
 DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'ds_app.db'))
 
 def get_connection():
-    conn = sqlite3.connect(DB_FILE)
+    conn = sqlite3.connect(DB_FILE, timeout=20)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL;")
     return conn
 
 def get_backup_password():
@@ -311,6 +312,26 @@ def migration_v9_inventory_fix(cur: sqlite3.Cursor):
     cur.execute("DROP TABLE inventory")
     cur.execute("ALTER TABLE inventory_new RENAME TO inventory")
 
+def migration_v10_add_gst_dl_to_customers(cur: sqlite3.Cursor):
+    """Adds gst_number and dl_number columns to the customers table."""
+    print("Applying migration v10: Adding gst_number and dl_number to customers table...")
+    cur.execute("PRAGMA table_info(customers);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'gst_number' for col in columns):
+        cur.execute("ALTER TABLE customers ADD COLUMN gst_number TEXT;")
+    if not any(col[1] == 'dl_number' for col in columns):
+        cur.execute("ALTER TABLE customers ADD COLUMN dl_number TEXT;")
+
+def migration_v11_add_gst_dl_to_suppliers(cur: sqlite3.Cursor):
+    """Adds gst_number and dl_number columns to the suppliers table."""
+    print("Applying migration v11: Adding gst_number and dl_number to suppliers table...")
+    cur.execute("PRAGMA table_info(suppliers);")
+    columns = cur.fetchall()
+    if not any(col[1] == 'gst_number' for col in columns):
+        cur.execute("ALTER TABLE suppliers ADD COLUMN gst_number TEXT;")
+    if not any(col[1] == 'dl_number' for col in columns):
+        cur.execute("ALTER TABLE suppliers ADD COLUMN dl_number TEXT;")
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
@@ -318,6 +339,8 @@ _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (3, migration_v3_add_app_settings_table),
     (8, migration_v8_create_candidates_table),
     (9, migration_v9_inventory_fix),
+    (10, migration_v10_add_gst_dl_to_customers),
+    (11, migration_v11_add_gst_dl_to_suppliers),
 ]
 
 def init_db():

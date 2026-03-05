@@ -7,7 +7,7 @@ from datetime import datetime
 import re
 import traceback
 
-from utils import execute_query, fetch_one, fetch_all, center_toplevel_window
+from utils import execute_query, fetch_one, fetch_all, center_toplevel_window, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
 
 class ProductsWindow:
@@ -203,17 +203,26 @@ class ProductsWindow:
 
     def _save_new(self, data, dialog):
         try:
-            execute_query("INSERT INTO products (id, name, category, manufacturer, batch_number, hsn_number, packaging, product_mrp, product_price, product_unit_price, packing_size, product_unit, product_expiry, prescription_required, tax_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", 
-                (self.get_next_id(), data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"] or 0), float(data["product_price"] or 0), float(data["product_unit_price"] or 0), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"])))
-            execute_query("INSERT OR IGNORE INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, 0, 10)", (data["id"],))
-            self.load_products(); dialog.destroy(); CTkMessagebox(master=self.master, title="Success", message="Product added!")
-        except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e))
+            new_id = self.get_next_id()
+            biz_type = getattr(self.app, 'current_business_type', None)
+            
+            execute_query("INSERT INTO products (id, name, category, manufacturer, batch_number, hsn_number, packaging, product_mrp, product_price, product_unit_price, packing_size, product_unit, product_expiry, prescription_required, tax_id, business_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", 
+                (new_id, data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"] or 0), float(data["product_price"] or 0), float(data["product_unit_price"] or 0), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"]), biz_type))
+            
+            execute_query("INSERT OR IGNORE INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, 0, 10)", (new_id,))
+            
+            self.load_products(); dialog.destroy(); 
+            show_auto_closing_messagebox(master=self.master, title="Success", message="Product added!")
+        except Exception as e: 
+            traceback.print_exc()
+            CTkMessagebox(master=self.master, title="Error", message=f"Database Error: {str(e)}")
 
     def _update_existing(self, data, dialog):
         try:
             execute_query("UPDATE products SET name=?, category=?, manufacturer=?, batch_number=?, hsn_number=?, packaging=?, product_mrp=?, product_price=?, product_unit_price=?, packing_size=?, product_unit=?, product_expiry=?, prescription_required=?, tax_id=? WHERE id=?", 
                 (data["name"], self._get_category_id_from_name(data["category"]), data["manufacturer"], data["batch_number"], data["hsn_number"], data["packaging"], float(data["product_mrp"] or 0), float(data["product_price"] or 0), float(data["product_unit_price"] or 0), data["packing_size"], self._get_unit_id_from_name(data["product_unit"]), data["product_expiry"], 1 if data["prescription_required"] else 0, self._get_tax_id_from_name(data["tax_id"]), data["id"]))
-            self.load_products(); dialog.destroy(); CTkMessagebox(master=self.master, title="Success", message="Product updated!")
+            self.load_products(); dialog.destroy(); 
+            show_auto_closing_messagebox(master=self.master, title="Success", message="Product updated!")
         except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e))
 
     def export_csv(self):

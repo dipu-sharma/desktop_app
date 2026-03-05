@@ -5,7 +5,7 @@ from customtkinter import CTkFont
 import csv
 import traceback
 
-from utils import fetch_all, execute_query, center_toplevel_window, format_currency, sync_all_inventory
+from utils import fetch_all, execute_query, center_toplevel_window, format_currency, sync_all_inventory, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
 
 class InventoryWindow:
@@ -98,7 +98,7 @@ class InventoryWindow:
     def sync_inventory(self):
         if sync_all_inventory():
             self.load_inventory()
-            CTkMessagebox(master=self.master, title="Success", message="Inventory recalculated from purchase and sales history.")
+            show_auto_closing_messagebox(title="Success", message="Inventory recalculated from purchase and sales history.", master=self.master)
 
     def display_data(self, rows):
         self.tree._data = []
@@ -149,7 +149,7 @@ class InventoryWindow:
                 execute_query("UPDATE inventory SET current_stock=?, minimum_stock=? WHERE product_id=?", (new_s, new_m, p_id))
                 self.load_inventory()
                 dialog.destroy()
-                CTkMessagebox(master=self.master, title="Success", message="Stock levels updated.")
+                show_auto_closing_messagebox(title="Success", message="Stock levels updated.", master=self.master)
             except:
                 CTkMessagebox(master=dialog, title="Error", message="Please enter valid numbers.")
 
@@ -164,6 +164,6 @@ class InventoryWindow:
                     writer.writerow(["ID", "Name", "Batch", "Category", "Current Stock", "Minimum Stock"])
                     for r in self.raw_data:
                         writer.writerow([r['id'], r['name'], r.get('batch','-'), r.get('category','-'), r['current_stock'], r['min_stock']])
-                CTkMessagebox(master=self.master, title="Success", message=f"Exported to {file_path}")
+                show_auto_closing_messagebox(title="Success", message=f"Exported to {file_path}", master=self.master)
             except Exception as e:
                 CTkMessagebox(master=self.master, title="Error", message=str(e))

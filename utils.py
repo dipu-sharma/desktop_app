@@ -1,8 +1,23 @@
 import tkinter as tk # New Import
 from db_config import get_connection
-from typing import Iterable, Optional, Sequence, Any, Dict, Union, List
+from typing import Iterable, Optional, Sequence, Any, Dict, Union, List, Tuple
 from datetime import datetime, timedelta
 
+
+def execute_transaction(queries_with_params: List[Tuple[str, Sequence[Any]]]) -> bool:
+    """Executes multiple queries within a single transaction."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        for query, params in queries_with_params:
+            cur.execute(query, params)
+        conn.commit()
+        return True
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
 
 def execute_query(
     query: str,
@@ -128,80 +143,120 @@ def get_last_bill(customer_id: int):
 
 def create_bill(customer_id: Optional[int], items: Iterable[dict]) -> int:
     total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
-    bill_id = execute_query(
-        "INSERT INTO bills (customer_id, total_amount, payment_status) VALUES (?, ?, 'unpaid')",
-        (customer_id, total)
-    )
-    for it in items:
-        execute_query("""
-            INSERT INTO bill_items (bill_id, product_id, quantity, price)
-            VALUES (?, ?, ?, ?)
-        """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
-        # reduce stock
-        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
-    return bill_id
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO bills (customer_id, total_amount, payment_status) VALUES (?, ?, 'unpaid')",
+            (customer_id, total)
+        )
+        bill_id = cur.lastrowid
+        for it in items:
+            cur.execute("""
+                INSERT INTO bill_items (bill_id, product_id, quantity, price)
+                VALUES (?, ?, ?, ?)
+            """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+            # reduce stock
+            cur.execute("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+        conn.commit()
+        return bill_id
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
 
 def update_bill(bill_id: int, customer_id: Optional[int], items: Iterable[dict]) -> bool:
-    # 1. Reverse old stock changes
-    old_items = fetch_all("SELECT product_id, quantity FROM bill_items WHERE bill_id = ?", (bill_id,))
-    for item in old_items:
-        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
-    
-    # 2. Delete old items
-    execute_query("DELETE FROM bill_items WHERE bill_id = ?", (bill_id,))
-    
-    # 3. Update bill header
-    total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
-    execute_query("UPDATE bills SET customer_id = ?, total_amount = ? WHERE id = ?", (customer_id, total, bill_id))
-    
-    # 4. Insert new items and update stock
-    for it in items:
-        execute_query("""
-            INSERT INTO bill_items (bill_id, product_id, quantity, price)
-            VALUES (?, ?, ?, ?)
-        """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
-        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
-    
-    return True
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # 1. Reverse old stock changes
+        cur.execute("SELECT product_id, quantity FROM bill_items WHERE bill_id = ?", (bill_id,))
+        old_items = cur.fetchall()
+        for item in old_items:
+            cur.execute("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
+        
+        # 2. Delete old items
+        cur.execute("DELETE FROM bill_items WHERE bill_id = ?", (bill_id,))
+        
+        # 3. Update bill header
+        total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+        cur.execute("UPDATE bills SET customer_id = ?, total_amount = ? WHERE id = ?", (customer_id, total, bill_id))
+        
+        # 4. Insert new items and update stock
+        for it in items:
+            cur.execute("""
+                INSERT INTO bill_items (bill_id, product_id, quantity, price)
+                VALUES (?, ?, ?, ?)
+            """, (bill_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+            cur.execute("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+        
+        conn.commit()
+        return True
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
 
 
 def create_purchase(supplier_id: int, items: Iterable[dict], notes: str = "") -> int:
     total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
-    pid = execute_query(
-        "INSERT INTO purchases (supplier_id, total_amount, notes) VALUES (?, ?, ?)",
-        (supplier_id, total, notes)
-    )
-    for it in items:
-        execute_query("""
-            INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
-            VALUES (?, ?, ?, ?)
-        """, (pid, it["product_id"], int(it["quantity"]), float(it["price"])))
-        # increase stock
-        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
-    return pid
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO purchases (supplier_id, total_amount, notes) VALUES (?, ?, ?)",
+            (supplier_id, total, notes)
+        )
+        pid = cur.lastrowid
+        for it in items:
+            cur.execute("""
+                INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
+                VALUES (?, ?, ?, ?)
+            """, (pid, it["product_id"], int(it["quantity"]), float(it["price"])))
+            # increase stock
+            cur.execute("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+        conn.commit()
+        return pid
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
 
 def update_purchase(purchase_id: int, supplier_id: int, items: Iterable[dict], notes: str = "") -> bool:
-    # 1. Reverse old stock changes
-    old_items = fetch_all("SELECT product_id, quantity FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
-    for item in old_items:
-        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
-    
-    # 2. Delete old items
-    execute_query("DELETE FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
-    
-    # 3. Update purchase header
-    total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
-    execute_query("UPDATE purchases SET supplier_id = ?, total_amount = ?, notes = ? WHERE id = ?", (supplier_id, total, notes, purchase_id))
-    
-    # 4. Insert new items and update stock
-    for it in items:
-        execute_query("""
-            INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
-            VALUES (?, ?, ?, ?)
-        """, (purchase_id, it["product_id"], int(it["quantity"]), float(it["price"])))
-        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
-    
-    return True
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        # 1. Reverse old stock changes
+        cur.execute("SELECT product_id, quantity FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
+        old_items = cur.fetchall()
+        for item in old_items:
+            cur.execute("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
+        
+        # 2. Delete old items
+        cur.execute("DELETE FROM purchase_items WHERE purchase_id = ?", (purchase_id,))
+        
+        # 3. Update purchase header
+        total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+        cur.execute("UPDATE purchases SET supplier_id = ?, total_amount = ?, notes = ? WHERE id = ?", (supplier_id, total, notes, purchase_id))
+        
+        # 4. Insert new items and update stock
+        for it in items:
+            cur.execute("""
+                INSERT INTO purchase_items (purchase_id, product_id, quantity, price)
+                VALUES (?, ?, ?, ?)
+            """, (purchase_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+            cur.execute("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (int(it["quantity"]), it["product_id"]))
+        
+        conn.commit()
+        return True
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
 
 def sync_all_inventory():
     """Recalculates all inventory stock from scratch based on purchases and bills."""
@@ -277,21 +332,25 @@ def center_toplevel_window(window, width, height):
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 
-def show_auto_closing_messagebox(title, message, timeout=3000, master=None):
+def get_bill_balance(bill_id: int) -> float:
+    """Returns the remaining balance to be paid for a bill."""
+    data = fetch_one("""
+        SELECT 
+            total_amount - (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ?) as balance
+        FROM bills WHERE id = ?
+    """, (bill_id, bill_id))
+    return float(data["balance"]) if data else 0.0
+
+def show_auto_closing_messagebox(title, message, timeout=2000, master=None):
     """
     Displays a CTkMessagebox that automatically closes after a specified time.
     """
-    root = ctk.CTk()
-    root.withdraw()  # Hide the root window
-
-    # Schedule the destruction of the root window after the timeout
-    root.after(timeout, root.destroy)
-
-    # Display the CTkMessagebox using the hidden root as its master
-    CTkMessagebox(master=master, title=title, message=message)
-
-    # Start the CustomTkinter event loop for the hidden root
-    root.mainloop()
+    msg = CTkMessagebox(master=master, title=title, message=message, icon="check", option_1="OK")
+    if master:
+        master.after(timeout, msg.destroy)
+    else:
+        # Fallback if no master, though not ideal
+        msg.after(timeout, msg.destroy)
 
 # Trial Management
 TRIAL_DAYS = 7

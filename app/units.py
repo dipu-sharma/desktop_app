@@ -81,7 +81,7 @@ class UnitWindow:
         if msg_box.get() == "Yes":
             try:
                 execute_query("DELETE FROM units WHERE id = ?", (unit_id,))
-                CTkMessagebox(title="Success", message=f"Unit '{unit_name}' deleted successfully.")
+                show_auto_closing_messagebox(title="Success", message=f"Unit '{unit_name}' deleted successfully.", master=self.master)
                 self.load_units()
             except Exception as e:
                 CTkMessagebox(title="Error", message=f"Failed to delete unit: {e}", icon="cancel")
@@ -112,11 +112,11 @@ class UnitWindow:
                 if unit_id:
                     execute_query("UPDATE units SET name = ? WHERE id = ?", (new_name, unit_id))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Unit updated to '{new_name}'.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Unit updated to '{new_name}'.", master=self.master)
                 else:
                     execute_query("INSERT INTO units (name) VALUES (?)", (new_name,))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Unit '{new_name}' added.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Unit '{new_name}' added.", master=self.master)
                 
                 self.load_units()
             except Exception as e:

@@ -2,8 +2,9 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from customtkinter import CTkFont
 from datetime import datetime, timedelta
-from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, execute_query, create_bill, update_bill
+from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, execute_query, create_bill, update_bill, record_payment, show_auto_closing_messagebox, get_bill_balance
 from app.custome_widget.tree_view import CTKTreeview
+from app.enums import SubBusinessType, PaymentMethod
 import traceback
 
 class SalesWindow:
@@ -12,8 +13,13 @@ class SalesWindow:
         self.app = app
         self.edit_id = None
         
-        self.is_wholesaler = getattr(self.app, 'current_sub_business_type', 'Retail') == 'Wholesale'
+        # Check if wholesale from either sub_type or main business type
+        sub_type = getattr(self.app, 'current_sub_business_type', '')
+        main_type = getattr(self.app, 'current_business_type', '')
+        self.is_wholesaler = (sub_type == SubBusinessType.WHOLESALE.value or SubBusinessType.WHOLESALE.value in main_type)
+        
         self.client_label = "Retailer" if self.is_wholesaler else "Customer"
+        self.billing_type_text = "Wholesale Billing" if self.is_wholesaler else "Retail Billing"
         
         self.accent_color = "#3b82f6"
         self.text_main = "#1e293b"
@@ -27,7 +33,7 @@ class SalesWindow:
         header = ctk.CTkFrame(self.master, fg_color="transparent")
         header.pack(fill="x", padx=25, pady=(20, 10))
         
-        title_text = "💰 Wholesale POS" if self.is_wholesaler else "💰 Retail POS"
+        title_text = f"💰 {self.billing_type_text}"
         self.title_lbl = ctk.CTkLabel(header, text=title_text, font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main)
         self.title_lbl.pack(side="left")
 
@@ -80,8 +86,19 @@ class SalesWindow:
         client_card = ctk.CTkFrame(right_panel, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
         client_card.pack(fill="x", pady=(0, 10))
         ctk.CTkLabel(client_card, text=f"👤 {self.client_label} Details", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=20, pady=(15, 10))
-        self.client_name = ctk.CTkEntry(client_card, placeholder_text="Name", height=38); self.client_name.pack(fill="x", padx=20, pady=5)
-        self.client_phone = ctk.CTkEntry(client_card, placeholder_text="Phone", height=38); self.client_phone.pack(fill="x", padx=20, pady=(5, 20))
+        
+        if self.is_wholesaler:
+            # Wholesale: Select Ledger
+            customers = fetch_all("SELECT id, name FROM customers ORDER BY name ASC")
+            options = [f"{c['id']} - {c['name']}" for c in customers]
+            self.ledger_cb = ctk.CTkComboBox(client_card, values=options, height=38, width=310)
+            self.ledger_cb.set("Select Ledger (Buyer)")
+            self.ledger_cb.pack(fill="x", padx=20, pady=(5, 20))
+            self.client_name = self.ledger_cb # Compatibility with existing code
+        else:
+            # Retail: Type name/phone
+            self.client_name = ctk.CTkEntry(client_card, placeholder_text="Name", height=38); self.client_name.pack(fill="x", padx=20, pady=5)
+            self.client_phone = ctk.CTkEntry(client_card, placeholder_text="Phone", height=38); self.client_phone.pack(fill="x", padx=20, pady=(5, 20))
 
         total_card = ctk.CTkFrame(right_panel, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
         total_card.pack(fill="both", expand=True)
@@ -97,7 +114,7 @@ class SalesWindow:
         ctk.CTkButton(total_card, text="🆕 New Order", height=40, corner_radius=10, fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color, command=self.reset_form).pack(fill="x", padx=20, pady=(0, 20))
 
         if self.edit_id:
-            self.title_lbl.configure(text=f"✏️ Editing Bill #{self.edit_id}")
+            self.title_lbl.configure(text=f"✏️ Editing {self.billing_type_text} #{self.edit_id}")
             self.process_btn.configure(text="💾 Update Invoice")
 
     def _create_summary_row(self, parent, label, value):
@@ -108,16 +125,56 @@ class SalesWindow:
     def reset_form(self): self.edit_id = None; self.switch_tab("New Sale")
 
     def handle_checkout(self):
-        if not self.cart_tree._data: return CTkMessagebox(master=self.master, title="Wait", message="Cart is empty.")
-        name = self.client_name.get().strip() or "Walk-in Customer"; phone = self.client_phone.get().strip()
-        try:
+        if not self.cart_tree._data:
+            return CTkMessagebox(master=self.master, title="Wait", message="Cart is empty.")
+        
+        # Check if already paid if editing
+        if self.edit_id:
+            balance = get_bill_balance(self.edit_id)
+            if balance <= 0:
+                return CTkMessagebox(master=self.master, title="Already Paid", message="Payment already done for this invoice.")
+
+        if self.is_wholesaler:
+            ledger_val = self.client_name.get().strip()
+            if not ledger_val or " - " not in ledger_val:
+                return CTkMessagebox(master=self.master, title="Wait", message="Please select a valid Ledger (Buyer).")
+            c_id = int(ledger_val.split(" - ")[0])
+            name = ledger_val.split(" - ")[1]
+            phone = "" # Already linked to c_id
+        else:
+            name = self.client_name.get().strip() or "Walk-in Customer"
+            phone = self.client_phone.get().strip()
             cust = fetch_one("SELECT id FROM customers WHERE name = ? OR phone = ?", (name, phone))
             c_id = cust["id"] if cust else execute_query("INSERT INTO customers (name, phone) VALUES (?, ?)", (name, phone))
+
+        total_amount = sum(float(r[3]) for r in self.cart_tree._data)
+
+        # Show Payment Dialog
+        payment_dialog = PaymentDialog(self.master, total_amount, name, self.is_wholesaler)
+        self.master.wait_window(payment_dialog)
+
+        if not payment_dialog.payment_confirmed:
+            return
+
+        try:
             items = [{"product_id": r[4], "quantity": int(r[1]), "price": float(r[2])} for r in self.cart_tree._data]
-            if self.edit_id: update_bill(self.edit_id, c_id, items); CTkMessagebox(master=self.master, title="Updated", message=f"Invoice #{self.edit_id} updated.")
-            else: b_id = create_bill(c_id, items); CTkMessagebox(master=self.master, title="Success", message=f"Invoice #{b_id} created.")
+            
+            if self.edit_id:
+                update_bill(self.edit_id, c_id, items)
+                b_id = self.edit_id
+            else:
+                b_id = create_bill(c_id, items)
+
+            # Record payments (supporting split)
+            for p_method, p_amount, p_ref in payment_dialog.payments_to_record:
+                if p_amount > 0:
+                    record_payment(b_id, p_amount, p_method, p_ref)
+
+            show_auto_closing_messagebox(master=self.master, title="Success", message=f"Invoice #{b_id} processed and payment recorded.")
             self.reset_form()
-        except Exception as e: traceback.print_exc(); CTkMessagebox(master=self.master, title="Error", message=str(e))
+        except Exception as e:
+            traceback.print_exc()
+            CTkMessagebox(master=self.master, title="Error", message=str(e))
 
     def setup_history(self):
         card = ctk.CTkFrame(self.content_frame, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
@@ -152,11 +209,13 @@ class SalesWindow:
         paper = ctk.CTkFrame(dialog, fg_color="white", corner_radius=0, border_width=1, border_color="#e2e8f0")
         paper.pack(fill="both", expand=True, padx=40, pady=40)
         
-        ctk.CTkLabel(paper, text="INVOICE", font=ctk.CTkFont(size=24, weight="bold"), text_color=self.accent_color).pack(pady=(30, 5))
+        title_text = "WHOLESALE INVOICE" if self.is_wholesaler else "RETAIL INVOICE"
+        ctk.CTkLabel(paper, text=title_text, font=ctk.CTkFont(size=24, weight="bold"), text_color=self.accent_color).pack(pady=(30, 5))
         ctk.CTkLabel(paper, text=f"No: #{b_id}  |  Date: {bill['bill_date']}", text_color=self.text_muted).pack()
         
         info = ctk.CTkFrame(paper, fg_color="transparent"); info.pack(fill="x", padx=30, pady=30)
-        ctk.CTkLabel(info, text=f"Bill To:\n{bill['name']}\n{bill['phone'] or ''}", justify="left", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left")
+        client_tag = "Billed To (Retailer):" if self.is_wholesaler else "Billed To (Customer):"
+        ctk.CTkLabel(info, text=f"{client_tag}\n{bill['name']}\n{bill['phone'] or ''}", justify="left", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left")
         
         # Table Header
         t_head = ctk.CTkFrame(paper, fg_color="#f1f5f9", height=35); t_head.pack(fill="x", padx=20)
@@ -183,8 +242,11 @@ class SalesWindow:
             bill = fetch_one("SELECT b.*, c.name, c.phone FROM bills b JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
             items = fetch_all("SELECT bi.*, p.name FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
             self.edit_id = b_id; self.switch_tab("New Sale")
-            self.client_name.delete(0, "end"); self.client_name.insert(0, bill["name"])
-            self.client_phone.delete(0, "end"); self.client_phone.insert(0, bill["phone"] or "")
+            if self.is_wholesaler:
+                self.ledger_cb.set(f"{bill['customer_id']} - {bill['name']}")
+            else:
+                self.client_name.delete(0, "end"); self.client_name.insert(0, bill["name"])
+                self.client_phone.delete(0, "end"); self.client_phone.insert(0, bill["phone"] or "")
             self.cart_tree._data = []
             for it in items: self.cart_tree.insert("", "end", values=(it["name"], it["quantity"], f"{it['price']:.2f}", f"{it['quantity']*it['price']:.2f}", it["product_id"]))
             self.cart_tree.refresh_view(); self.update_totals()
@@ -235,3 +297,142 @@ class SalesWindow:
     def update_totals(self):
         total = sum(float(r[3]) for r in self.cart_tree._data)
         self.subtotal_lbl.configure(text=f"₹{total:,.2f}"); self.grand_total_lbl.configure(text=f"₹{total:,.2f}")
+
+class PaymentDialog(ctk.CTkToplevel):
+    def __init__(self, master, amount, customer_name, is_wholesale=False):
+        super().__init__(master)
+        self.title("Payment Processing")
+        center_toplevel_window(self, 520, 700)
+        self.after(100, self.grab_set)
+        self.resizable(False, False)
+        
+        self.total_amount = amount
+        self.customer_name = customer_name
+        self.is_wholesale = is_wholesale
+        self.payment_confirmed = False
+        self.payments_to_record = [] # List of (method, amount, ref)
+        
+        self.accent_color = "#3b82f6"
+        self.text_main = "#1e293b"
+        self.text_muted = "#64748b"
+        self.card_bg = "#ffffff"
+        self.border_color = "#e2e8f0"
+        self.success_color = "#10b981"
+        
+        self.configure(fg_color="#f8fafc")
+        self.setup_ui()
+
+    def setup_ui(self):
+        container = ctk.CTkFrame(self, fg_color="transparent")
+        container.pack(fill="both", expand=True, padx=30, pady=25)
+        
+        # Header
+        header = ctk.CTkFrame(container, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 20))
+        title = "Wholesale Checkout" if self.is_wholesale else "Retail Checkout"
+        ctk.CTkLabel(header, text=title, font=ctk.CTkFont(size=22, weight="bold"), text_color=self.text_main).pack(anchor="w")
+        ctk.CTkLabel(header, text=f"Customer: {self.customer_name}", text_color=self.text_muted, font=ctk.CTkFont(size=13)).pack(anchor="w")
+        
+        # Amount Card
+        amount_card = ctk.CTkFrame(container, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        amount_card.pack(fill="x", pady=(0, 20))
+        
+        ctk.CTkLabel(amount_card, text="PAYABLE AMOUNT", font=ctk.CTkFont(size=11, weight="bold"), text_color=self.text_muted).pack(pady=(15, 0))
+        ctk.CTkLabel(amount_card, text=f"₹{self.total_amount:,.2f}", font=ctk.CTkFont(size=38, weight="bold"), text_color=self.accent_color).pack(pady=(0, 15))
+
+        # Payment Method Selection
+        ctk.CTkLabel(container, text="Payment Method:", font=ctk.CTkFont(weight="bold", size=13)).pack(anchor="w", pady=(0, 8))
+        self.method_var = ctk.StringVar(value=PaymentMethod.CASH.value)
+        
+        methods_frame = ctk.CTkFrame(container, fg_color="transparent")
+        methods_frame.pack(fill="x")
+        
+        display_methods = [
+            (PaymentMethod.CASH.value, "💵 Cash"),
+            (PaymentMethod.UPI.value, "📱 UPI/QR"),
+            (PaymentMethod.SPLIT.value, "🔀 Split")
+        ]
+        
+        for m_val, m_text in display_methods:
+            btn = ctk.CTkRadioButton(methods_frame, text=m_text, variable=self.method_var, value=m_val, 
+                                   command=self.toggle_payment_view, font=ctk.CTkFont(size=13))
+            btn.pack(side="left", expand=True)
+
+        # Dynamic View
+        self.dynamic_frame = ctk.CTkFrame(container, fg_color="transparent", height=250)
+        self.dynamic_frame.pack(fill="x", pady=15)
+        self.dynamic_frame.pack_propagate(False)
+
+        # Footer Buttons
+        footer = ctk.CTkFrame(container, fg_color="transparent")
+        footer.pack(fill="x", side="bottom", pady=(10, 0))
+        
+        self.btn_confirm = ctk.CTkButton(footer, text="✅ COMPLETE TRANSACTION", height=50, 
+                                       fg_color=self.success_color, hover_color="#059669", 
+                                       font=ctk.CTkFont(size=15, weight="bold"), command=self.confirm)
+        self.btn_confirm.pack(fill="x", pady=(0, 10))
+        
+        ctk.CTkButton(footer, text="Cancel", height=35, fg_color="transparent", 
+                     text_color="#ef4444", hover_color="#fef2f2", command=self.destroy).pack(fill="x")
+
+        self.toggle_payment_view()
+
+    def toggle_payment_view(self):
+        for widget in self.dynamic_frame.winfo_children():
+            widget.destroy()
+            
+        method = self.method_var.get()
+        if method == PaymentMethod.SPLIT.value:
+            # Split View: Cash and UPI amounts
+            ctk.CTkLabel(self.dynamic_frame, text="Cash Amount:", font=ctk.CTkFont(weight="bold")).pack(anchor="w")
+            self.cash_entry = ctk.CTkEntry(self.dynamic_frame, height=35)
+            self.cash_entry.pack(fill="x", pady=(0, 10))
+            self.cash_entry.insert(0, str(self.total_amount / 2))
+            
+            ctk.CTkLabel(self.dynamic_frame, text="UPI Amount:", font=ctk.CTkFont(weight="bold")).pack(anchor="w")
+            self.upi_entry = ctk.CTkEntry(self.dynamic_frame, height=35)
+            self.upi_entry.pack(fill="x", pady=(0, 10))
+            self.upi_entry.insert(0, str(self.total_amount / 2))
+            
+            self.ref_entry = ctk.CTkEntry(self.dynamic_frame, placeholder_text="UPI Reference (Optional)", height=35)
+            self.ref_entry.pack(fill="x")
+            
+        elif method == PaymentMethod.UPI.value:
+            # UPI View with QR Simulation
+            qr_box = ctk.CTkFrame(self.dynamic_frame, fg_color="#f1f5f9", corner_radius=10, border_width=1, border_color=self.border_color)
+            qr_box.pack(fill="both", expand=True)
+            qr_sim = ctk.CTkFrame(qr_box, width=60, height=60, fg_color="white", border_width=2, border_color=self.text_main)
+            qr_sim.place(relx=0.5, rely=0.3, anchor="center")
+            ctk.CTkLabel(qr_sim, text="QR", font=ctk.CTkFont(size=14, weight="bold")).place(relx=0.5, rely=0.5, anchor="center")
+            ctk.CTkLabel(qr_box, text=f"Scan & Pay ₹{self.total_amount:,.2f}", font=ctk.CTkFont(size=12, weight="bold"), text_color=self.text_main).place(relx=0.5, rely=0.6, anchor="center")
+            
+            self.ref_entry = ctk.CTkEntry(self.dynamic_frame, placeholder_text="UPI Transaction ID", height=38)
+            self.ref_entry.pack(fill="x", pady=10)
+        else:
+            # Cash View
+            ctk.CTkLabel(self.dynamic_frame, text="Received Amount:", font=ctk.CTkFont(weight="bold")).pack(anchor="w")
+            self.cash_received = ctk.CTkEntry(self.dynamic_frame, height=45, font=ctk.CTkFont(size=18, weight="bold"))
+            self.cash_received.pack(fill="x", pady=10)
+            self.cash_received.insert(0, str(self.total_amount))
+
+    def confirm(self):
+        method = self.method_var.get()
+        try:
+            if method == PaymentMethod.SPLIT.value:
+                c_amt = float(self.cash_entry.get())
+                u_amt = float(self.upi_entry.get())
+                ref = self.ref_entry.get().strip()
+                if c_amt + u_amt != self.total_amount:
+                    return CTkMessagebox(master=self, title="Mismatch", message=f"Total split amount (₹{c_amt+u_amt}) must equal ₹{self.total_amount}")
+                self.payments_to_record = [(PaymentMethod.CASH.value, c_amt, ""), (PaymentMethod.UPI.value, u_amt, ref)]
+            elif method == PaymentMethod.UPI.value:
+                ref = self.ref_entry.get().strip()
+                self.payments_to_record = [(PaymentMethod.UPI.value, self.total_amount, ref)]
+            else:
+                amt = float(self.cash_received.get())
+                self.payments_to_record = [(PaymentMethod.CASH.value, amt, "")]
+                
+            self.payment_confirmed = True
+            self.destroy()
+        except:
+            return CTkMessagebox(master=self, title="Error", message="Invalid amount entered.")

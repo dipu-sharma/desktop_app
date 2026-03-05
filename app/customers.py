@@ -2,20 +2,26 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from utils import (
     fetch_all,
+    fetch_one,
     execute_query,
     get_last_bill,
     get_customer_bills,
     format_currency,
     center_toplevel_window,
+    show_auto_closing_messagebox,
 )
 from app.custome_widget.tree_view import CTKTreeview
-
+from app.enums import SubBusinessType
 
 class CustomersWindow:
     def __init__(self, root, app):
         self.app = app
         self.root = root
-        self.root.title("Customers")
+        
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        self.client_label = "Retailer" if is_wholesale else "Customer"
+        
+        self.root.title(f"{self.client_label}s")
         center_toplevel_window(self.root, 900, 520)
 
         # Styling
@@ -32,8 +38,8 @@ class CustomersWindow:
         toolbar = ctk.CTkFrame(left, fg_color="transparent")
         toolbar.pack(fill=ctk.X, pady=(0, 10))
         
-        ctk.CTkButton(toolbar, text="➕ Add", width=80, command=self.add_customer, fg_color=self.accent_color).pack(side=ctk.LEFT, padx=2)
-        ctk.CTkButton(toolbar, text="✏️ Edit", width=80, command=self.edit_customer, fg_color="#f1f5f9", text_color=self.text_main).pack(side=ctk.LEFT, padx=2)
+        ctk.CTkButton(toolbar, text=f"➕ Add", width=80, command=self.add_customer, fg_color=self.accent_color).pack(side=ctk.LEFT, padx=2)
+        ctk.CTkButton(toolbar, text=f"✏️ Edit", width=80, command=self.edit_customer, fg_color="#f1f5f9", text_color=self.text_main).pack(side=ctk.LEFT, padx=2)
         ctk.CTkButton(toolbar, text="🗑️ Delete", width=80, command=self.delete_customer, fg_color="#fff1f2", text_color="#e11d48").pack(side=ctk.LEFT, padx=2)
         ctk.CTkButton(toolbar, text="🔄", width=40, command=self.load_customers, fg_color="#f8fafc", text_color=self.text_main).pack(side=ctk.RIGHT, padx=2)
 
@@ -45,15 +51,27 @@ class CustomersWindow:
         ent.pack(side=ctk.LEFT, fill=ctk.X, expand=True, padx=5, pady=5)
         ent.bind("<KeyRelease>", lambda e: self.load_customers())
 
-        customer_tree_widths = {"id": 60, "name": 160, "phone": 140, "email": 160, "actions": 80}
-        self.tree = CTKTreeview(
-            left,
-            columns=("id", "name", "phone", "email", "actions"),
-            show="headings",
-            height=18,
-            column_widths=customer_tree_widths,
-            action_callback=self.on_action
-        )
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        if is_wholesale:
+            customer_tree_widths = {"id": 60, "name": 180, "phone": 120, "gst": 140, "dl": 140, "actions": 80}
+            self.tree = CTKTreeview(
+                left,
+                columns=("id", "name", "phone", "gst", "dl", "actions"),
+                show="headings",
+                height=18,
+                column_widths=customer_tree_widths,
+                action_callback=self.on_action
+            )
+        else:
+            customer_tree_widths = {"id": 60, "name": 160, "phone": 140, "email": 160, "actions": 80}
+            self.tree = CTKTreeview(
+                left,
+                columns=("id", "name", "phone", "email", "actions"),
+                show="headings",
+                height=18,
+                column_widths=customer_tree_widths,
+                action_callback=self.on_action
+            )
         self.tree.pack(fill=ctk.BOTH, expand=True)
 
         # Right: last bill
@@ -89,23 +107,37 @@ class CustomersWindow:
         self.load_customers()
 
     def on_action(self, key, row):
-        if key == "edit": self._customer_form_dialog("Edit Customer", row[0])
+        if key == "edit": self._customer_form_dialog(f"Edit {self.client_label}", row[0])
         elif key == "delete": self.delete_customer_with_id(row[0])
 
     def load_customers(self):
         q = self.search_var.get().strip()
-        if q:
-            rows = fetch_all(
-                "SELECT id, name, phone, email FROM customers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ? ORDER BY id DESC",
-                (f"%{q}%", f"%{q}%", f"%{q}%"),
-            )
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        
+        if is_wholesale:
+            if q:
+                rows = fetch_all(
+                    "SELECT id, name, phone, gst_number, dl_number FROM customers WHERE name LIKE ? OR phone LIKE ? OR gst_number LIKE ? ORDER BY id DESC",
+                    (f"%{q}%", f"%{q}%", f"%{q}%"),
+                )
+            else:
+                rows = fetch_all("SELECT id, name, phone, gst_number, dl_number FROM customers ORDER BY id DESC")
         else:
-            rows = fetch_all("SELECT id, name, phone, email FROM customers ORDER BY id DESC")
+            if q:
+                rows = fetch_all(
+                    "SELECT id, name, phone, email FROM customers WHERE name LIKE ? OR phone LIKE ? OR email LIKE ? ORDER BY id DESC",
+                    (f"%{q}%", f"%{q}%", f"%{q}%"),
+                )
+            else:
+                rows = fetch_all("SELECT id, name, phone, email FROM customers ORDER BY id DESC")
 
         self.tree._data = []
         for r in rows:
             actions = [("✏️", "edit"), ("🗑️", "delete")]
-            self.tree.insert("", ctk.END, values=(r["id"], r["name"], r.get("phone", ""), r.get("email", ""), actions))
+            if is_wholesale:
+                self.tree.insert("", ctk.END, values=(r["id"], r["name"], r.get("phone", ""), r.get("gst_number", "") or "-", r.get("dl_number", "") or "-", actions))
+            else:
+                self.tree.insert("", ctk.END, values=(r["id"], r["name"], r.get("phone", ""), r.get("email", ""), actions))
         self.tree.refresh_view()
         self.clear_bill_preview()
 
@@ -132,7 +164,7 @@ class CustomersWindow:
 
     def show_all_bills_dialog(self):
         cid = self.get_selected_customer_id()
-        if not cid: return CTkMessagebox(master=self.root, title="Wait", message="Select a customer.")
+        if not cid: return CTkMessagebox(master=self.root, title="Wait", message=f"Select a {self.client_label.lower()}.")
         bills = get_customer_bills(cid)
         win = ctk.CTkToplevel(self.root); win.title("Billing History"); center_toplevel_window(win, 500, 500)
         tree = CTKTreeview(win, columns=("id", "date", "total", "status"), column_widths={"id": 60, "date": 150, "total": 120, "status": 100}, height=15)
@@ -140,13 +172,13 @@ class CustomersWindow:
         for b in bills: tree.insert("", "end", values=(b["id"], b["bill_date"], format_currency(b["total_amount"]), b["payment_status"].upper()))
         tree.refresh_view()
 
-    def add_customer(self): self._customer_form_dialog("Add Customer")
+    def add_customer(self): self._customer_form_dialog(f"Add {self.client_label}")
     def edit_customer(self): 
         cid = self.get_selected_customer_id()
-        if cid: self._customer_form_dialog("Edit Customer", cid)
+        if cid: self._customer_form_dialog(f"Edit {self.client_label}", cid)
 
     def delete_customer_with_id(self, cid):
-        if CTkMessagebox(master=self.root, title="Confirm", message="Delete this customer?", option_1="No", option_2="Yes").get() == "Yes":
+        if CTkMessagebox(master=self.root, title="Confirm", message=f"Delete this {self.client_label.lower()}?", option_1="No", option_2="Yes").get() == "Yes":
             execute_query("DELETE FROM customers WHERE id = ?", (cid,))
             self.load_customers()
 
@@ -156,21 +188,78 @@ class CustomersWindow:
 
     def _customer_form_dialog(self, title, cid=None):
         data = fetch_one("SELECT * FROM customers WHERE id = ?", (cid,)) if cid else {}
-        win = ctk.CTkToplevel(self.root); win.title(title); win.geometry("500x550"); center_toplevel_window(win, 500, 550)
-        frm = ctk.CTkFrame(win, fg_color="transparent"); frm.pack(fill=ctk.BOTH, expand=True, padx=30, pady=30)
-        fields = [("Name", "name"), ("Gender", "gender"), ("DOB (YYYY-MM-DD)", "dob"), ("Address", "address"), ("Email", "email"), ("Phone", "phone")]
+        win = ctk.CTkToplevel(self.root); win.title(title); win.geometry("500x600"); center_toplevel_window(win, 500, 600)
+        frm = ctk.CTkFrame(win, fg_color="transparent"); frm.pack(fill=ctk.BOTH, expand=True, padx=30, pady=20)
+        
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        
+        if is_wholesale:
+            fields = [
+                ("Ledger Name", "name"), 
+                ("Contact Details", "phone"), 
+                ("GST Number (Optional)", "gst_number"), 
+                ("DL No (Optional)", "dl_number"), 
+                ("Address", "address")
+            ]
+        else:
+            fields = [
+                ("Name", "name"), 
+                ("Gender", "gender"), 
+                ("DOB (YYYY-MM-DD)", "dob"), 
+                ("Address", "address"), 
+                ("Email", "email"), 
+                ("Phone", "phone")
+            ]
+            
         ents = {}
         for i, (lbl, key) in enumerate(fields):
             ctk.CTkLabel(frm, text=lbl, font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(5, 2))
-            ent = ctk.CTkEntry(frm, height=35); ent.pack(fill="x", pady=(0, 10))
-            if key in data and data[key]: ent.insert(0, data[key])
+            if key == "address":
+                ent = ctk.CTkTextbox(frm, height=80, border_width=1)
+                ent.pack(fill="x", pady=(0, 10))
+                if key in data and data[key]: ent.insert("0.0", data[key])
+            else:
+                ent = ctk.CTkEntry(frm, height=35); ent.pack(fill="x", pady=(0, 10))
+                if key in data and data[key]: ent.insert(0, data[key])
             ents[key] = ent
 
         def save():
-            v = {k: e.get().strip() for k, e in ents.items()}
+            v = {}
+            for k, e in ents.items():
+                if isinstance(e, ctk.CTkTextbox):
+                    v[k] = e.get("0.0", "end").strip()
+                else:
+                    v[k] = e.get().strip()
+            
             if not v["name"]: return CTkMessagebox(master=win, title="Error", message="Name required.")
-            if cid: execute_query("UPDATE customers SET name=?, gender=?, dob=?, address=?, email=?, phone=?, updated_at=datetime('now','localtime') WHERE id=?", (v["name"], v["gender"], v["dob"], v["address"], v["email"], v["phone"], cid))
-            else: execute_query("INSERT INTO customers (name, gender, dob, address, email, phone) VALUES (?,?,?,?,?,?)", (v["name"], v["gender"], v["dob"], v["address"], v["email"], v["phone"]))
-            win.destroy(); self.load_customers()
+            
+            if is_wholesale:
+                # Wholesale specific columns
+                if cid:
+                    execute_query(
+                        "UPDATE customers SET name=?, phone=?, gst_number=?, dl_number=?, address=?, updated_at=datetime('now','localtime') WHERE id=?",
+                        (v["name"], v["phone"], v.get("gst_number", ""), v.get("dl_number", ""), v["address"], cid)
+                    )
+                else:
+                    execute_query(
+                        "INSERT INTO customers (name, phone, gst_number, dl_number, address) VALUES (?,?,?,?,?)",
+                        (v["name"], v["phone"], v.get("gst_number", ""), v.get("dl_number", ""), v["address"])
+                    )
+            else:
+                # Retail standard columns
+                if cid: 
+                    execute_query(
+                        "UPDATE customers SET name=?, gender=?, dob=?, address=?, email=?, phone=?, updated_at=datetime('now','localtime') WHERE id=?", 
+                        (v["name"], v["gender"], v["dob"], v["address"], v["email"], v["phone"], cid)
+                    )
+                else: 
+                    execute_query(
+                        "INSERT INTO customers (name, gender, dob, address, email, phone) VALUES (?,?,?,?,?,?)", 
+                        (v["name"], v["gender"], v["dob"], v["address"], v["email"], v["phone"])
+                    )
+            
+            win.destroy()
+            self.load_customers()
+            show_auto_closing_messagebox(master=self.root, title="Success", message=f"{self.client_label} saved successfully!")
 
-        ctk.CTkButton(win, text="💾 Save Customer", fg_color=self.accent_color, height=45, command=save).pack(pady=(0, 30), padx=30, fill="x")
+        ctk.CTkButton(win, text=f"💾 Save {self.client_label}", fg_color=self.accent_color, height=45, command=save).pack(pady=(0, 30), padx=30, fill="x")

@@ -44,14 +44,13 @@ class LoginWindow:
         ).grid(row=1, column=0, pady=(0, 20))
 
         # Username
-        ctk.CTkLabel(frame, text="Username", anchor="w").grid(
+        ctk.CTkLabel(frame, text="Email Address", anchor="w").grid(
             row=2, column=0, padx=40, sticky="w"
         )
         self.username_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter username", width=250
+            frame, placeholder_text="Enter your email ID", width=250
         )
         self.username_entry.grid(row=3, column=0, padx=40, pady=(5, 15))
-        self.username_entry.insert(0, "admin")
 
         # Password
         ctk.CTkLabel(frame, text="Password", anchor="w").grid(
@@ -61,7 +60,6 @@ class LoginWindow:
             frame, placeholder_text="Enter password", show="•", width=250
         )
         self.password_entry.grid(row=5, column=0, padx=40, pady=(5, 5))
-        self.password_entry.insert(0, "Dipu1234@")
 
         # Show password
         self.show_pass = ctk.CTkCheckBox(

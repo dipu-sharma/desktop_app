@@ -1,6 +1,6 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, execute_query, center_toplevel_window, fetch_one
+from utils import fetch_all, execute_query, center_toplevel_window, fetch_one, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
 
 
@@ -32,7 +32,7 @@ class UsersWindow:
         # Replaced ttk.Treeview with CTKTreeview
         column_widths = {
             "id": 60,
-            "username": 120,
+            "email": 150,
             "role": 100,
             "business_type": 120,
             "sub_business_type": 120,
@@ -42,7 +42,7 @@ class UsersWindow:
             t,
             columns=(
                 "id",
-                "username",
+                "email",
                 "role",
                 "business_type",
                 "sub_business_type",
@@ -75,25 +75,39 @@ class UsersWindow:
 
         offset = (self.current_page - 1) * self.items_per_page
         limit = self.items_per_page
+        
+        bus_type = getattr(self.app, "current_business_type", "Retail Shop")
+        sub_bus_type = getattr(self.app, "current_sub_business_type", "Retail")
+
+        # SQL to only show one admin and all other roles for the current business
+        filter_sql = """
+            WHERE business_type = ? AND sub_business_type = ?
+            AND (role != 'admin' OR id = (
+                SELECT id FROM users 
+                WHERE business_type = ? AND sub_business_type = ? AND role = 'admin' 
+                ORDER BY id ASC LIMIT 1
+            ))
+        """
+        params = (bus_type, sub_bus_type, bus_type, sub_bus_type)
 
         # Fetch total count
-        total_count_row = fetch_one("SELECT COUNT(*) AS total FROM users")
+        total_count_row = fetch_one(f"SELECT COUNT(*) AS total FROM users {filter_sql}", params)
         self.total_items = total_count_row["total"] if total_count_row else 0
         self.total_pages = (
             self.total_items + self.items_per_page - 1
         ) // self.items_per_page
-        self.total_pages = max(1, self.total_pages)  # Ensure at least 1 page
+        self.total_pages = max(1, self.total_pages)
 
-        # Adjust current page if it exceeds total pages after data changes (e.g., deletion)
         if self.current_page > self.total_pages:
             self.current_page = self.total_pages
             offset = (self.current_page - 1) * self.items_per_page
 
         self.tree._data = []
-        self.tree.refresh_view()  # Clear and redraw
+        self.tree.refresh_view()
 
         rows = fetch_all(
-            "SELECT id, username, role, business_type, sub_business_type, created_at FROM users ORDER BY created_at DESC",
+            f"SELECT id, username, role, business_type, sub_business_type, created_at FROM users {filter_sql} ORDER BY created_at DESC",
+            params=params,
             limit=limit,
             offset=offset,
         )
@@ -110,7 +124,7 @@ class UsersWindow:
                     r["created_at"],
                 ),
             )
-        self.tree.refresh_view()  # Refresh after inserting all rows
+        self.tree.refresh_view()
 
         self.page_label.configure(
             text=f"Page {self.current_page} of {self.total_pages}"
@@ -152,6 +166,7 @@ class UsersWindow:
         )
         if msg_box.get() == "Yes":
             execute_query("DELETE FROM users WHERE id = ?", (uid,))
+            show_auto_closing_messagebox(title="Success", message="User deleted successfully.", master=self.root)
             self.load()
 
     def _form(self, uid=None):
@@ -168,10 +183,10 @@ class UsersWindow:
         frm = ctk.CTkFrame(win, fg_color="transparent")
         frm.pack(fill=ctk.BOTH, expand=True, padx=20, pady=20) # Add padding to the frame
 
-        # Username
-        ctk.CTkLabel(frm, text="Username", font=("Arial", 14)).grid(row=0, column=0, sticky="w", pady=8, padx=5)
+        # Email ID
+        ctk.CTkLabel(frm, text="Email ID", font=("Arial", 14)).grid(row=0, column=0, sticky="w", pady=8, padx=5)
         u = ctk.StringVar(value=data["username"])
-        ctk.CTkEntry(frm, textvariable=u, width=250, height=30, font=("Arial", 14)).grid(row=0, column=1, sticky="ew", padx=12, pady=8)
+        ctk.CTkEntry(frm, textvariable=u, width=250, height=30, font=("Arial", 14), placeholder_text="email@example.com").grid(row=0, column=1, sticky="ew", padx=12, pady=8)
         
         # Password
         ctk.CTkLabel(frm, text="Password", font=("Arial", 14)).grid(row=1, column=0, sticky="w", pady=8, padx=5)
@@ -206,7 +221,15 @@ class UsersWindow:
 
             if not username:
                 return CTkMessagebox(
-                    title="Validation", message="Username required.", icon="cancel"
+                    title="Validation", message="Email ID required.", icon="cancel"
+                )
+            
+            # Email validation
+            import re
+            email_pattern = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+            if not re.match(email_pattern, username):
+                return CTkMessagebox(
+                    title="Validation", message="Please enter a valid email address.", icon="cancel"
                 )
             if uid:
                 # Update password only if given
@@ -220,13 +243,19 @@ class UsersWindow:
                         "UPDATE users SET username=?, role=? WHERE id=?",
                         (username, role, uid),
                     )
+                msg = "User updated successfully."
             else:
+                bus_type = getattr(self.app, "current_business_type", "Retail Shop")
+                sub_bus_type = getattr(self.app, "current_sub_business_type", "Retail")
                 execute_query(
-                    "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
-                    (username, password, role),
+                    "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
+                    (username, password, role, bus_type, sub_bus_type),
                 )
+                msg = "User added successfully."
+            
             win.destroy()
             self.load()
+            show_auto_closing_messagebox(title="Success", message=msg, master=self.root)
 
         btns = ctk.CTkFrame(frm, fg_color="transparent")
         btns.grid(row=10, column=0, columnspan=2, sticky="e", pady=15)

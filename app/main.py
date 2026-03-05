@@ -99,21 +99,34 @@ class MainWindow:
         # Sidebar Buttons
         self.nav_buttons = {}
         
+        # Determine dynamic labels based on sub business type
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == 'Wholesale'
+        
         # 1. Main Navigation Section
         ctk.CTkLabel(self.sidebar_frame, text="MAIN NAVIGATION", text_color="#64748b", font=ctk.CTkFont(size=10, weight="bold")).grid(row=1, column=0, padx=20, pady=(10, 5), sticky="w")
         
         main_menus = [
             ("🏠 Dashboard", self.show_dashboard),
             ("📦 Products", lambda: self.load_module(self.app.show_products_window, "Products")),
-            ("💰 Sales", lambda: self.load_module(self.app.show_sales_window, "Sales")),
-            ("📋 Inventory", lambda: self.load_module(self.app.show_inventory_window, "Inventory")),
-            ("📊 Reports", lambda: self.load_module(self.app.show_reports_window, "Reports")),
-            ("👥 Customers", lambda: self.load_module(self.app.show_customers_window, "Customers")),
-            ("🏢 Suppliers", lambda: self.load_module(self.app.show_suppliers_window, "Suppliers")),
-            ("🛒 Purchases", lambda: self.load_module(self.app.show_purchases_window, "Purchases")),
         ]
 
-        if self.app.current_business_type in ["Retail Shop", "Pharma"]:
+        if is_wholesale:
+            main_menus.append(("💰 Wholesale Billing", lambda: self.load_module(self.app.show_sales_window, "Wholesale Billing")))
+        else:
+            main_menus.append(("💰 Sales", lambda: self.load_module(self.app.show_sales_window, "Sales")))
+
+        main_menus.extend([
+            ("📋 Inventory", lambda: self.load_module(self.app.show_inventory_window, "Inventory")),
+            ("📊 Reports", lambda: self.load_module(self.app.show_reports_window, "Reports")),
+        ])
+
+        if not is_wholesale:
+            main_menus.append(("👥 Customers", lambda: self.load_module(self.app.show_customers_window, "Customers")))
+            main_menus.append(("🏢 Suppliers", lambda: self.load_module(self.app.show_suppliers_window, "Suppliers")))
+        
+        main_menus.append(("🛒 Purchases", lambda: self.load_module(self.app.show_purchases_window, "Purchases")))
+
+        if self.app.current_business_type in ["Retail Shop", "Pharma"] and not is_wholesale:
             main_menus.append(("📜 Prescriptions", lambda: self.load_module(self.app.show_prescriptions_window, "Prescriptions")))
 
         curr_row = 2
@@ -122,6 +135,21 @@ class MainWindow:
             btn.grid(row=curr_row, column=0, padx=12, pady=2, sticky="ew")
             self.nav_buttons[text] = btn
             curr_row += 1
+
+        # Ledger Section for Wholesale (Distributor mode)
+        if is_wholesale:
+            ctk.CTkLabel(self.sidebar_frame, text="LEDGER (DISTRIBUTOR)", text_color="#64748b", font=ctk.CTkFont(size=10, weight="bold")).grid(row=curr_row, column=0, padx=20, pady=(20, 5), sticky="w")
+            curr_row += 1
+            
+            ledger_menus = [
+                ("🤝 Buyer", lambda: self.load_module(self.app.show_customers_window, "🤝 Buyer")),
+                ("🚛 Seller", lambda: self.load_module(self.app.show_suppliers_window, "🚛 Seller")),
+            ]
+            for text, command in ledger_menus:
+                btn = self._create_nav_button(text, command)
+                btn.grid(row=curr_row, column=0, padx=12, pady=2, sticky="ew")
+                self.nav_buttons[text] = btn
+                curr_row += 1
 
         # 2. Configuration & System Section
         ctk.CTkLabel(self.sidebar_frame, text="CONFIGURATION", text_color="#64748b", font=ctk.CTkFont(size=10, weight="bold")).grid(row=curr_row, column=0, padx=20, pady=(20, 5), sticky="w")
@@ -216,7 +244,8 @@ class MainWindow:
         dash_scroll = ctk.CTkScrollableFrame(self.content_frame, fg_color="transparent")
         dash_scroll.pack(fill="both", expand=True, padx=20, pady=20)
 
-        welcome_text = f"Good Day! System is ready."
+        user_email = getattr(self.app, 'current_username', 'User')
+        welcome_text = f"Good Day, {user_email}! System is ready."
         ctk.CTkLabel(
             dash_scroll,
             text=welcome_text,
@@ -280,12 +309,16 @@ class MainWindow:
         
         ctk.CTkLabel(actions_card, text="Quick Actions", text_color=self.text_main, font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w", padx=25, pady=(20, 15))
         
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == 'Wholesale'
+        sales_txt = "💰 Wholesale Billing" if is_wholesale else "💰 New Sale"
+
         action_btns = [
-            ("➕ New Sale", lambda: self.load_module(self.app.show_sales_window, "Sales")),
+            (sales_txt, lambda: self.load_module(self.app.show_sales_window, sales_txt)),
             ("📦 Add Product", lambda: self.load_module(self.app.show_products_window, "Products")),
             ("📊 Daily Report", lambda: self.load_module(self.app.show_reports_window, "Reports")),
             ("⚙️ Settings", lambda: self.load_module(self.app.show_settings_window, "Settings")),
         ]
+
         
         for txt, cmd in action_btns:
             ctk.CTkButton(

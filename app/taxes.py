@@ -83,7 +83,7 @@ class TaxWindow:
         if msg_box.get() == "Yes":
             try:
                 execute_query("DELETE FROM taxes WHERE id = ?", (tax_id,))
-                CTkMessagebox(title="Success", message=f"Tax '{tax_name}' deleted successfully.")
+                show_auto_closing_messagebox(title="Success", message=f"Tax '{tax_name}' deleted successfully.", master=self.master)
                 self.load_taxes()
             except Exception as e:
                 CTkMessagebox(title="Error", message=f"Failed to delete tax: {e}", icon="cancel")
@@ -135,11 +135,11 @@ class TaxWindow:
                 if tax_id:
                     execute_query("UPDATE taxes SET name = ?, rate = ?, description = ? WHERE id = ?", (new_name, new_rate, new_description, tax_id))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Tax updated to '{new_name}'.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Tax updated to '{new_name}'.", master=self.master)
                 else:
                     execute_query("INSERT INTO taxes (name, rate, description) VALUES (?, ?, ?)", (new_name, new_rate, new_description))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Tax '{new_name}' added.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Tax '{new_name}' added.", master=self.master)
                 
                 self.load_taxes()
             except Exception as e:

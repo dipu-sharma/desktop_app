@@ -1,7 +1,8 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, fetch_one, create_purchase, update_purchase, format_currency, center_toplevel_window
+from utils import fetch_all, fetch_one, create_purchase, update_purchase, format_currency, center_toplevel_window, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
+from app.enums import SubBusinessType
 import traceback
 
 class PurchasesWindow:
@@ -9,6 +10,9 @@ class PurchasesWindow:
         self.master = master
         self.app = app
         self.edit_id = None # Track if we are editing an existing purchase
+        
+        is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
+        self.supplier_label = "Manufacturer" if is_wholesale else "Supplier"
         
         # Colors & Styling
         self.accent_color = "#3b82f6"
@@ -38,8 +42,8 @@ class PurchasesWindow:
         # Supplier
         supp_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
         supp_row.pack(fill="x", padx=20, pady=5)
-        ctk.CTkLabel(supp_row, text="Supplier:", width=80, anchor="w").pack(side="left")
-        self.supplier_var = ctk.StringVar(value="Select Supplier")
+        ctk.CTkLabel(supp_row, text=f"{self.supplier_label}:", width=80, anchor="w").pack(side="left")
+        self.supplier_var = ctk.StringVar(value=f"Select {self.supplier_label}")
         self.supplier_menu = ctk.CTkOptionMenu(
             supp_row, variable=self.supplier_var, width=250,
             command=self.on_supplier_selected
@@ -59,7 +63,7 @@ class PurchasesWindow:
         self.last_bill_card.bind("<Button-1>", lambda e: self.load_purchase_for_edit())
         
         ctk.CTkLabel(self.last_bill_card, text="📜 Last Purchase Info", font=ctk.CTkFont(size=14, weight="bold")).pack(anchor="w", padx=20, pady=(15, 5))
-        self.last_bill_info = ctk.CTkLabel(self.last_bill_card, text="Select a supplier to view history", text_color=self.text_muted, justify="left", wraplength=250)
+        self.last_bill_info = ctk.CTkLabel(self.last_bill_card, text=f"Select a {self.supplier_label.lower()} to view history", text_color=self.text_muted, justify="left", wraplength=250)
         self.last_bill_info.pack(anchor="w", padx=20, pady=5)
         self.last_bill_info.bind("<Button-1>", lambda e: self.load_purchase_for_edit())
         
@@ -180,8 +184,8 @@ class PurchasesWindow:
         self.items_tree.refresh_view()
         self.update_total()
         self.notes_entry.delete(0, "end")
-        self.supplier_var.set("Select Supplier")
-        self.last_bill_info.configure(text="Select a supplier to view history", text_color=self.text_muted)
+        self.supplier_var.set(f"Select {self.supplier_label}")
+        self.last_bill_info.configure(text=f"Select a {self.supplier_label.lower()} to view history", text_color=self.text_muted)
         self.click_tip.pack_forget()
 
     def _open_dialog(self, title, initial_values=None, callback=None):
@@ -276,7 +280,7 @@ class PurchasesWindow:
         self.total_lbl.configure(text=f"Grand Total: {format_currency(total)}")
 
     def save_purchase(self):
-        if self.supplier_var.get() == "Select Supplier": return CTkMessagebox(master=self.master, title="Error", message="Select supplier.")
+        if self.supplier_var.get() == f"Select {self.supplier_label}": return CTkMessagebox(master=self.master, title="Error", message=f"Select {self.supplier_label.lower()}.")
         if not self.items_tree._data: return CTkMessagebox(master=self.master, title="Error", message="Add items.")
 
         try:
@@ -286,10 +290,10 @@ class PurchasesWindow:
             
             if self.edit_id:
                 update_purchase(self.edit_id, supplier_id, items_list, notes)
-                CTkMessagebox(master=self.master, title="Success", message=f"Purchase Order #{self.edit_id} updated successfully.")
+                show_auto_closing_messagebox(title="Success", message=f"Purchase Order #{self.edit_id} updated successfully.", master=self.master)
             else:
                 pid = create_purchase(supplier_id, items_list, notes)
-                CTkMessagebox(master=self.master, title="Success", message=f"Purchase Order #{pid} saved. Inventory updated.")
+                show_auto_closing_messagebox(title="Success", message=f"Purchase Order #{pid} saved. Inventory updated.", master=self.master)
             
             self.reset_form()
         except Exception as e:

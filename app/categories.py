@@ -111,7 +111,7 @@ class CategoryWindow:
         if msg_box.get() == "Yes":
             try:
                 execute_query("DELETE FROM categories WHERE id = ?", (cat_id,))
-                CTkMessagebox(title="Success", message=f"Category '{cat_name}' deleted successfully.")
+                show_auto_closing_messagebox(title="Success", message=f"Category '{cat_name}' deleted successfully.", master=self.master)
                 self.load_categories()
             except Exception as e:
                 CTkMessagebox(title="Error", message=f"Failed to delete category: {e}", icon="cancel")
@@ -172,11 +172,11 @@ class CategoryWindow:
 
                     execute_query("UPDATE categories SET name = ?, parent_id = ? WHERE id = ?", (new_name, new_parent_id, cat_id))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Category updated to '{new_name}'.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Category updated to '{new_name}'.", master=self.master)
                 else: # Add new
                     execute_query("INSERT INTO categories (name, parent_id) VALUES (?, ?)", (new_name, new_parent_id))
                     dialog.destroy()
-                    show_auto_closing_messagebox(title="Success", message=f"Category '{new_name}' added.", timeout=30000, master=self.master)
+                    show_auto_closing_messagebox(title="Success", message=f"Category '{new_name}' added.", master=self.master)
                 
                 self.load_categories()
             except Exception as e:
