@@ -1,5 +1,7 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
+from custom_widgets import ModernDialog
+from ui_theme import Theme
 from tkinter import filedialog
 import shutil
 from datetime import datetime
@@ -86,6 +88,35 @@ class DS_APP:
         login_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(login_win)
         LoginWindow(login_win, self)
+
+    def logout(self):
+        """Confirm and handle logout"""
+        dialog = ModernDialog(
+            self.root, 
+            title="Logout Confirmation", 
+            message="Are you sure you want to logout? Your current session will be ended.", 
+            icon="logout", 
+            options=["No", "Yes"],
+            theme_color=Theme.DANGER
+        )
+        if dialog.get_result() == "Yes":
+            # Clear user session data
+            self.current_business_type = None
+            self.current_sub_business_type = None
+            self.current_user_role = None
+            self.current_username = None
+            
+            # Close main window
+            if hasattr(self, 'main_window_instance'):
+                # We need to destroy the Toplevel window which is self.main_window_instance.master
+                try:
+                    self.main_window_instance.master.destroy()
+                except:
+                    pass
+                del self.main_window_instance
+            
+            # Show login window
+            self.show_login_window()
 
     def show_main_window(self, business_type):
         self.current_business_type = business_type # Set the app's business type
@@ -269,14 +300,28 @@ class DS_APP:
 
     def _on_root_close(self):
         """Destroy the entire application cleanly with confirmation and optional backup"""
-        msg_box = CTkMessagebox(title="Exit", message="Are you sure you want to exit the application?", option_1="Cancel", option_2="OK")
+        dialog = ModernDialog(
+            self.root,
+            title="Exit Application",
+            message="Are you sure you want to close DS_APP Management System?",
+            icon="warning",
+            options=["Cancel", "Exit"],
+            theme_color=Theme.TEXT_MAIN
+        )
         
-        choice = msg_box.get() # Get the choice
+        choice = dialog.get_result()
         
-        if choice == "OK":
-            backup_msg_box = CTkMessagebox(title="Backup Data", message="Do you want to backup your data before exiting?", option_1="No", option_2="Yes")
+        if choice == "Exit":
+            backup_dialog = ModernDialog(
+                self.root,
+                title="Backup Data",
+                message="Would you like to backup your database before exiting?",
+                icon="question",
+                options=["No", "Yes"],
+                theme_color=Theme.SUCCESS
+            )
             
-            backup_choice = backup_msg_box.get() # Get the backup choice
+            backup_choice = backup_dialog.get_result()
 
             if backup_choice == "Yes":
                 backup_dir = filedialog.askdirectory(parent=self.root, title="Select Backup Location")
@@ -285,7 +330,14 @@ class DS_APP:
                         self.root.quit()
                         self.root.destroy()
                 else:
-                    CTkMessagebox(title="Backup Cancelled", message="Data backup cancelled. Exiting application.")
+                    dialog = ModernDialog(
+                        self.root,
+                        title="Backup Cancelled",
+                        message="Data backup cancelled. Exiting application.",
+                        icon="info",
+                        options=["OK"]
+                    )
+                    dialog.get_result()
                     self.root.quit()
                     self.root.destroy()
             elif backup_choice == "No":

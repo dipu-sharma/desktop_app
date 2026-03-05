@@ -3,93 +3,77 @@ from utils import center_toplevel_window
 from security_manager import LicenseStatus
 
 
+from ui_theme import Theme
+
 class SubscriptionWindow(ctk.CTkToplevel):
-    def __init__(self, master, remaining_days=0, license_status: LicenseStatus = None): # Added license_status
+    def __init__(self, master, remaining_days=0, license_status: LicenseStatus = None):
         super().__init__(master)
         self.master = master
-        self.title("Subscription Required")
-        center_toplevel_window(self, 400, 300)
+        self.title("Subscription Status")
+        center_toplevel_window(self, 450, 400)
         self.resizable(False, False)
-        self.protocol("WM_DELETE_WINDOW", self.on_closing) # Handle close button
+        self.protocol("WM_DELETE_WINDOW", self.on_closing)
+        self.configure(fg_color=Theme.BG_MAIN)
 
         self.remaining_days = remaining_days
-        self.license_status = license_status # Store license status
+        self.license_status = license_status
 
         self.setup_ui()
 
     def setup_ui(self):
-        message_frame = ctk.CTkFrame(self, fg_color="transparent")
-        message_frame.pack(pady=20, padx=20, fill="both", expand=True)
+        card = ctk.CTkFrame(self, fg_color=Theme.BG_CARD, corner_radius=20, border_width=1, border_color=Theme.BORDER)
+        card.pack(pady=30, padx=30, fill="both", expand=True)
+
+        content = ctk.CTkFrame(card, fg_color="transparent")
+        content.pack(pady=20, padx=25, fill="both", expand=True)
 
         if self.license_status and not self.license_status.is_valid:
-            # Display license validation errors if an invalid license file was found
-            title_text = "License Error!"
+            icon_text = "⚠️"
+            title_text = "License Issue"
+            color = Theme.DANGER
             message_text = self.license_status.message
-            if self.license_status.data:
-                message_text += f"\nFirm: {self.license_status.data.get('firm_details', {}).get('name', 'N/A')}"
-                if 'subscription_details' in self.license_status.data:
-                    sub_details = self.license_status.data['subscription_details']
-                    message_text += f"\nSubscription: {sub_details.get('type', 'N/A')}"
-                    message_text += f"\nExpiry: {sub_details.get('expiry_date', 'N/A')}"
-            
-            ctk.CTkLabel(
-                message_frame,
-                text=title_text,
-                font=ctk.CTkFont(size=20, weight="bold")
-            ).pack(pady=(0, 10))
-
-            ctk.CTkLabel(
-                message_frame,
-                text=message_text,
-                font=ctk.CTkFont(size=14),
-                wraplength=350, # Wrap text
-                justify="center"
-            ).pack(pady=(0, 20))
-            
-            ctk.CTkButton(self, text="Close Application", command=self.destroy).pack(pady=(0, 10))
-
+            btn_text = "Close Application"
         elif self.remaining_days > 0:
-            title_text = "Trial Version"
-            message_text = (
-                f"You have {self.remaining_days} days remaining in your trial period.\n"
-                "Please consider subscribing to continue using the application."
-            )
-            ctk.CTkLabel(
-                message_frame,
-                text=title_text,
-                font=ctk.CTkFont(size=20, weight="bold")
-            ).pack(pady=(0, 10))
+            icon_text = "⏳"
+            title_text = "Trial Active"
+            color = Theme.WARNING
+            message_text = f"You have {self.remaining_days} days remaining in your trial.\nUpgrade now for full features."
+            btn_text = "Continue Trial"
+        else:
+            icon_text = "🚫"
+            title_text = "Trial Expired"
+            color = Theme.DANGER
+            message_text = "Your trial period has ended.\nPlease subscribe to continue using the application."
+            btn_text = "Close Application"
 
-            ctk.CTkLabel(
-                message_frame,
-                text=message_text,
-                font=ctk.CTkFont(size=14),
-                wraplength=350, # Wrap text
-                justify="center"
-            ).pack(pady=(0, 20))
-            ctk.CTkButton(self, text="Continue Trial", command=self.destroy).pack(pady=(0, 10))
+        ctk.CTkLabel(content, text=icon_text, font=Theme.get_font(size=48)).pack(pady=(10, 10))
+        
+        ctk.CTkLabel(
+            content,
+            text=title_text,
+            font=Theme.get_font(size=24, weight="bold"),
+            text_color=color
+        ).pack(pady=(0, 15))
 
-        else: # Trial expired and no valid license
-            title_text = "Trial Expired!"
-            message_text = (
-                "Your 7-day trial period has ended.\n"
-                "Please subscribe to continue using the application.\n"
-                "All billing-related functions are now disabled."
-            )
-            ctk.CTkLabel(
-                message_frame,
-                text=title_text,
-                font=ctk.CTkFont(size=20, weight="bold")
-            ).pack(pady=(0, 10))
+        ctk.CTkLabel(
+            content,
+            text=message_text,
+            font=Theme.get_font(size=14),
+            wraplength=320,
+            justify="center",
+            text_color=Theme.TEXT_MAIN
+        ).pack(pady=(0, 30))
+        
+        ctk.CTkButton(
+            content, 
+            text=btn_text, 
+            height=45,
+            corner_radius=10,
+            fg_color=Theme.ACCENT if btn_text == "Continue Trial" else Theme.DANGER,
+            font=Theme.get_font(weight="bold"),
+            command=self.destroy
+        ).pack(fill="x", side="bottom")
 
-            ctk.CTkLabel(
-                message_frame,
-                text=message_text,
-                font=ctk.CTkFont(size=14),
-                wraplength=350, # Wrap text
-                justify="center"
-            ).pack(pady=(0, 20))
-            ctk.CTkButton(self, text="Close Application", command=self.destroy).pack(pady=(0, 10))
 
     def on_closing(self):
         self.destroy()

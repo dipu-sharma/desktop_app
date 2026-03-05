@@ -10,18 +10,13 @@ import traceback
 from utils import execute_query, fetch_one, fetch_all, center_toplevel_window, show_auto_closing_messagebox
 from app.custome_widget.tree_view import CTKTreeview
 
+from ui_theme import Theme
+
 class ProductsWindow:
     def __init__(self, master, app=None):
         self.master = master
         self.app = app
         
-        # Styling
-        self.accent_color = "#3b82f6"
-        self.text_main = "#1e293b"
-        self.text_muted = "#64748b"
-        self.card_bg = "#ffffff"
-        self.border_color = "#e2e8f0"
-
         # UI Setup
         self.setup_ui()
         self.load_products()
@@ -37,37 +32,58 @@ class ProductsWindow:
     def setup_ui(self):
         # Header
         header = ctk.CTkFrame(self.master, fg_color="transparent")
-        header.pack(fill="x", padx=25, pady=(20, 10))
+        header.pack(fill="x", padx=35, pady=(30, 15))
         
-        ctk.CTkLabel(header, text="📦 Product Inventory", font=ctk.CTkFont(size=20, weight="bold"), text_color=self.text_main).pack(side="left")
+        ctk.CTkLabel(
+            header, 
+            text="📦 Product Inventory", 
+            font=Theme.get_font(size=22, weight="bold"), 
+            text_color=Theme.TEXT_MAIN
+        ).pack(side="left")
         
         ctk.CTkButton(
-            header, text="➕ Add New Product", width=150, height=35, corner_radius=8,
-            fg_color=self.accent_color, hover_color="#2563eb", font=ctk.CTkFont(size=12, weight="bold"),
+            header, 
+            text="➕ Add New Product", 
+            width=180, 
+            height=42, 
+            corner_radius=10,
+            fg_color=Theme.ACCENT, 
+            hover_color="#2563eb", 
+            font=Theme.get_font(size=14, weight="bold"),
             command=self.add_product_dialog
         ).pack(side="right")
 
         # Main Content Card
-        self.card = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
-        self.card.pack(fill="both", expand=True, padx=25, pady=10)
+        self.card = ctk.CTkFrame(self.master, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
+        self.card.pack(fill="both", expand=True, padx=35, pady=10)
 
         # Search Bar & Controls Row
         search_row = ctk.CTkFrame(self.card, fg_color="transparent")
-        search_row.pack(fill="x", padx=20, pady=15)
+        search_row.pack(fill="x", padx=25, pady=20)
         
-        self.search_entry = ctk.CTkEntry(search_row, placeholder_text="Search name, category, batch...", width=350, height=35)
+        self.search_entry = ctk.CTkEntry(
+            search_row, 
+            placeholder_text="Search name, category, batch...", 
+            width=400, 
+            height=40,
+            corner_radius=10,
+            border_width=1,
+            border_color=Theme.BORDER
+        )
         self.search_entry.pack(side="left")
         self.search_entry.bind("<KeyRelease>", lambda e: self.search_products())
 
         ctk.CTkButton(
-            search_row, text="📊 Columns", width=100, height=35, corner_radius=8,
-            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            search_row, text="📊 Columns", width=110, height=40, corner_radius=10,
+            fg_color="#f8fafc", text_color=Theme.TEXT_MAIN, border_width=1, border_color=Theme.BORDER,
+            font=Theme.get_font(weight="bold"),
             command=self.toggle_column_selector
         ).pack(side="right", padx=(10, 0))
 
         ctk.CTkButton(
-            search_row, text="📤 Export", width=100, height=35, corner_radius=8,
-            fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color,
+            search_row, text="📤 Export", width=110, height=40, corner_radius=10,
+            fg_color="#f8fafc", text_color=Theme.TEXT_MAIN, border_width=1, border_color=Theme.BORDER,
+            font=Theme.get_font(weight="bold"),
             command=self.export_csv
         ).pack(side="right")
 
@@ -77,16 +93,17 @@ class ProductsWindow:
             "packaging", "product_mrp", "product_price", "product_unit_price", 
             "packing_size", "product_unit", "product_expiry", "prescription_required", "tax_id", "actions"
         ]
-        self.visible_columns = ["id", "name", "category", "batch_number", "product_mrp", "product_price", "product_expiry", "actions"]
+        self.visible_columns = ["id", "name", "category", "batch_number", "product_mrp", "product_expiry", "actions"]
 
         product_column_widths = {
-            "id": 60, "name": 180, "category": 100, "batch_number": 100,
-            "product_mrp": 80, "product_price": 80, "product_expiry": 100, "actions": 100
+            "id": 80, "name": 220, "category": 120, "batch_number": 120,
+            "product_mrp": 100, "product_expiry": 120, "actions": 120
         }
         
         self.tree = CTKTreeview(self.card, columns=self.columns, column_widths=product_column_widths, action_callback=self.on_action)
         self.tree.set_visible_columns(self.visible_columns)
-        self.tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        self.tree.pack(fill="both", expand=True, padx=25, pady=(0, 25))
+
 
     def on_action(self, key, row):
         if key == "edit": self._open_form_with_id(row[0])

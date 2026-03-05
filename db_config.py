@@ -332,6 +332,31 @@ def migration_v11_add_gst_dl_to_suppliers(cur: sqlite3.Cursor):
     if not any(col[1] == 'dl_number' for col in columns):
         cur.execute("ALTER TABLE suppliers ADD COLUMN dl_number TEXT;")
 
+def migration_v12_add_bill_drafts_table(cur: sqlite3.Cursor):
+    """Adds bill_drafts and bill_draft_items tables for saving incomplete bills."""
+    print("Applying migration v12: Adding bill_drafts and bill_draft_items tables...")
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS bill_drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_id INTEGER,
+        customer_name TEXT,
+        customer_phone TEXT,
+        draft_date TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (customer_id) REFERENCES customers(id)
+    )
+    """)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS bill_draft_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        draft_id INTEGER NOT NULL,
+        product_id TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        price REAL NOT NULL,
+        FOREIGN KEY (draft_id) REFERENCES bill_drafts(id) ON DELETE CASCADE,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+    )
+    """)
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
@@ -341,6 +366,7 @@ _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (9, migration_v9_inventory_fix),
     (10, migration_v10_add_gst_dl_to_customers),
     (11, migration_v11_add_gst_dl_to_suppliers),
+    (12, migration_v12_add_bill_drafts_table),
 ]
 
 def init_db():

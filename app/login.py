@@ -4,94 +4,156 @@ from db_config import get_connection
 from utils import center_toplevel_window  # New import
 
 
+from ui_theme import Theme
+
 class LoginWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
-        self.master.title("DS_APP - Login")
-        center_toplevel_window(self.master, 500, 600)  # Use utility function
+        self.master.title("DS_APP - Secure Login")
+        center_toplevel_window(self.master, 450, 650)
         self.master.resizable(False, False)
         self.master.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.master.configure(fg_color=Theme.BG_MAIN)
 
-        # Appearance and theme
-        ctk.set_appearance_mode("dark")  # "light", "dark", "system"
-        ctk.set_default_color_theme("blue")  # "blue", "green", "dark-blue"
-
-        # Colors
-        self.primary_color = "#3498db"
-
-        # Build UI
+        Theme.apply_style(self.master)
         self.setup_ui()
 
     def setup_ui(self):
-        # Main frame (login card)
-        frame = ctk.CTkFrame(self.master, corner_radius=15, width=350, height=400)
-        frame.place(relx=0.5, rely=0.5, anchor="center")  # ⬅️ center login form
+        # Background decoration (optional but adds a modern touch)
+        # We can use a simple frame as a "card"
+        card = ctk.CTkFrame(
+            self.master, 
+            fg_color=Theme.BG_CARD, 
+            corner_radius=20, 
+            border_width=1, 
+            border_color=Theme.BORDER,
+            width=380,
+            height=550
+        )
+        card.place(relx=0.5, rely=0.5, anchor="center")
+        card.pack_propagate(False)
 
-        # Grid inside frame
-        frame.grid_rowconfigure(99, weight=1)
-        frame.grid_columnconfigure(0, weight=1)
+        # Logo / Title Section
+        header_frame = ctk.CTkFrame(card, fg_color="transparent")
+        header_frame.pack(pady=(40, 30))
 
-        # Title
         ctk.CTkLabel(
-            frame,
+            header_frame,
             text="DS_APP",
-            font=("Helvetica", 24, "bold"),
-            text_color=self.primary_color,
-        ).grid(row=0, column=0, pady=(20, 5), sticky="n")
+            font=Theme.get_font(size=32, weight="bold"),
+            text_color=Theme.ACCENT,
+        ).pack()
+        
         ctk.CTkLabel(
-            frame, text="Management System", font=("Helvetica", 12), text_color="gray"
-        ).grid(row=1, column=0, pady=(0, 20))
+            header_frame, 
+            text="Inventory & Management System", 
+            font=Theme.get_font(size=13), 
+            text_color=Theme.TEXT_MUTED
+        ).pack(pady=(5, 0))
+
+        # Form Section
+        form_frame = ctk.CTkFrame(card, fg_color="transparent")
+        form_frame.pack(fill="x", padx=40)
 
         # Username
-        ctk.CTkLabel(frame, text="Email Address", anchor="w").grid(
-            row=2, column=0, padx=40, sticky="w"
-        )
+        ctk.CTkLabel(
+            form_frame, 
+            text="Email Address", 
+            font=Theme.get_font(weight="bold"),
+            text_color=Theme.TEXT_MAIN
+        ).pack(anchor="w", pady=(10, 5))
+        
         self.username_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter your email ID", width=250
+            form_frame, 
+            placeholder_text="name@company.com", 
+            height=45,
+            corner_radius=10,
+            border_width=1,
+            border_color=Theme.BORDER,
+            fg_color="#f8fafc"
         )
-        self.username_entry.grid(row=3, column=0, padx=40, pady=(5, 15))
+        self.username_entry.pack(fill="x", pady=(0, 15))
 
         # Password
-        ctk.CTkLabel(frame, text="Password", anchor="w").grid(
-            row=4, column=0, padx=40, sticky="w"
-        )
+        ctk.CTkLabel(
+            form_frame, 
+            text="Password", 
+            font=Theme.get_font(weight="bold"),
+            text_color=Theme.TEXT_MAIN
+        ).pack(anchor="w", pady=(5, 5))
+        
         self.password_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter password", show="•", width=250
+            form_frame, 
+            placeholder_text="••••••••", 
+            show="•", 
+            height=45,
+            corner_radius=10,
+            border_width=1,
+            border_color=Theme.BORDER,
+            fg_color="#f8fafc"
         )
-        self.password_entry.grid(row=5, column=0, padx=40, pady=(5, 5))
+        self.password_entry.pack(fill="x", pady=(0, 10))
 
-        # Show password
+        # Options Row (Show Pass & Forgot)
+        options_frame = ctk.CTkFrame(form_frame, fg_color="transparent")
+        options_frame.pack(fill="x", pady=(0, 20))
+
         self.show_pass = ctk.CTkCheckBox(
-            frame, text="Show Password", command=self.toggle_password
+            options_frame, 
+            text="Show Password", 
+            command=self.toggle_password,
+            font=Theme.get_font(size=12),
+            checkbox_width=18,
+            checkbox_height=18,
+            border_width=2
         )
-        self.show_pass.grid(row=6, column=0, pady=(0, 15))
+        self.show_pass.pack(side="left")
+
+        forgot = ctk.CTkLabel(
+            options_frame,
+            text="Forgot Password?",
+            text_color=Theme.ACCENT,
+            cursor="hand2",
+            font=Theme.get_font(size=12, weight="bold"),
+        )
+        forgot.pack(side="right")
+        forgot.bind("<Button-1>", lambda e: CTkMessagebox(title="Assistance", message="Please contact your system administrator to reset your password."))
 
         # Login button
         self.login_btn = ctk.CTkButton(
-            frame,
-            text="Login",
+            form_frame,
+            text="Sign In",
             command=self.login,
-            fg_color=self.primary_color,
-            hover_color="#2980b9",
-            width=250,
-            height=35,
+            fg_color=Theme.ACCENT,
+            hover_color="#2563eb",
+            font=Theme.get_font(size=14, weight="bold"),
+            height=45,
+            corner_radius=10
         )
-        self.login_btn.grid(row=7, column=0, padx=40, pady=(5, 10))
+        self.login_btn.pack(fill="x", pady=(10, 20))
 
-        # Forgot Password
-        forgot = ctk.CTkLabel(
-            frame,
-            text="Forgot Password?",
-            text_color=self.primary_color,
-            cursor="hand2",
-            font=("Helvetica", 9, "underline"),
+        # Footer
+        ctk.CTkLabel(
+            card,
+            text="Don't have an account?",
+            font=Theme.get_font(size=12),
+            text_color=Theme.TEXT_MUTED
+        ).pack(pady=(10, 0))
+        
+        register_lbl = ctk.CTkLabel(
+            card,
+            text="Create New Account",
+            font=Theme.get_font(size=12, weight="bold"),
+            text_color=Theme.ACCENT,
+            cursor="hand2"
         )
-        forgot.grid(row=8, column=0, pady=(5, 10))
-        forgot.bind(
-            "<Button-1>",
-            lambda e: CTkMessagebox(title="Info", message="Please contact admin."),
-        )
+        register_lbl.pack()
+        register_lbl.bind("<Button-1>", lambda e: self.open_register())
+
+    def open_register(self):
+        self.master.destroy()
+        self.app.show_register_window()
 
     def toggle_password(self):
         if self.show_pass.get() == 1:

@@ -288,8 +288,13 @@ def record_payment(bill_id: int, amount: float, method: str, reference: str = ""
           (SELECT total_amount FROM bills WHERE id = ?) AS total
     """, (bill_id, bill_id))
 
-    if totals and float(totals["paid"]) >= float(totals["total"]):
-        execute_query("UPDATE bills SET payment_status = 'paid' WHERE id = ?", (bill_id,))
+    if totals:
+        paid = float(totals["paid"])
+        total = float(totals["total"])
+        if paid >= total:
+            execute_query("UPDATE bills SET payment_status = 'paid' WHERE id = ?", (bill_id,))
+        elif paid > 0:
+            execute_query("UPDATE bills SET payment_status = 'partially_paid' WHERE id = ?", (bill_id,))
 
     return pay_id
 
@@ -351,6 +356,83 @@ def show_auto_closing_messagebox(title, message, timeout=2000, master=None):
     else:
         # Fallback if no master, though not ideal
         msg.after(timeout, msg.destroy)
+
+def save_draft(customer_id: Optional[int], customer_name: str, customer_phone: str, items: Iterable[dict]) -> int:
+    """Saves a bill as a draft."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO bill_drafts (customer_id, customer_name, customer_phone) VALUES (?, ?, ?)",
+            (customer_id, customer_name, customer_phone)
+        )
+        draft_id = cur.lastrowid
+        for it in items:
+            cur.execute("""
+                INSERT INTO bill_draft_items (draft_id, product_id, quantity, price)
+                VALUES (?, ?, ?, ?)
+            """, (draft_id, it["product_id"], int(it["quantity"]), float(it["price"])))
+        conn.commit()
+        return draft_id
+    except Exception as e:
+        conn.rollback()
+        raise e
+    finally:
+        conn.close()
+
+def get_all_drafts():
+    """Returns a list of all saved draft bills."""
+    return fetch_all("SELECT * FROM bill_drafts ORDER BY draft_date DESC")
+
+def get_draft_details(draft_id: int):
+    """Returns the details and items of a specific draft."""
+    draft = fetch_one("SELECT * FROM bill_drafts WHERE id = ?", (draft_id,))
+    if not draft:
+        return None
+    items = fetch_all("""
+        SELECT bdi.*, p.name as product_name 
+        FROM bill_draft_items bdi 
+        JOIN products p ON p.id = bdi.product_id 
+        WHERE bdi.draft_id = ?
+    """, (draft_id,))
+    draft["items"] = items
+    return draft
+
+def delete_draft(draft_id: int):
+    """Deletes a draft bill."""
+    execute_query("DELETE FROM bill_drafts WHERE id = ?", (draft_id,))
+
+def get_dashboard_stats():
+    """Fetches real-time statistics for the dashboard."""
+    stats = {}
+    
+    # 1. Total Products
+    res = fetch_one("SELECT COUNT(*) as total FROM products")
+    stats['total_products'] = res['total'] if res else 0
+    
+    # 2. Low Stock Items
+    res = fetch_one("SELECT COUNT(*) as low FROM inventory WHERE current_stock <= minimum_stock")
+    stats['low_stock'] = res['low'] if res else 0
+    
+    # 3. Today's Revenue
+    res = fetch_one("SELECT SUM(amount) as revenue FROM payments WHERE DATE(payment_date) = DATE('now', 'localtime')")
+    stats['today_revenue'] = res['revenue'] if res and res['revenue'] else 0
+    
+    # 4. Pending Bills (Unpaid/Partial)
+    res = fetch_one("SELECT COUNT(*) as pending FROM bills WHERE payment_status != 'paid'")
+    stats['pending_bills'] = res['pending'] if res else 0
+    
+    return stats
+
+def get_recent_transactions(limit=5):
+    """Fetches the most recent sales transactions."""
+    return fetch_all("""
+        SELECT b.id, b.bill_date, c.name, b.total_amount, b.payment_status
+        FROM bills b
+        JOIN customers c ON b.customer_id = c.id
+        ORDER BY b.id DESC
+        LIMIT ?
+    """, (limit,))
 
 # Trial Management
 TRIAL_DAYS = 7
