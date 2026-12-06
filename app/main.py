@@ -63,13 +63,22 @@ class MainWindow:
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
         self.sidebar_frame.grid_rowconfigure(30, weight=1) # Spacer at the end
 
-        self.logo_label = ctk.CTkLabel(
-            self.sidebar_frame, 
-            text="DS_APP ADMIN", 
-            text_color="white", 
-            font=Theme.get_font(size=22, weight="bold")
-        )
-        self.logo_label.grid(row=0, column=0, padx=20, pady=(40, 40))
+        # Brand Header
+        brand_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
+        brand_frame.grid(row=0, column=0, padx=20, pady=(28, 22), sticky="ew")
+        ctk.CTkLabel(
+            brand_frame,
+            text="DS_APP",
+            text_color="white",
+            font=Theme.get_font(size=24, weight="bold")
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            brand_frame,
+            text="Management Suite",
+            text_color="#94a3b8",
+            font=Theme.get_font(size=12)
+        ).pack(anchor="w")
+        ctk.CTkFrame(self.sidebar_frame, height=1, fg_color="#1e293b").grid(row=0, column=0, sticky="ews", padx=20)
 
         # Sidebar Buttons
         self.nav_buttons = {}
@@ -159,12 +168,21 @@ class MainWindow:
         self.page_title.pack(side="left", padx=40)
 
         self.header_right = ctk.CTkFrame(self.header_frame, fg_color="transparent")
-        self.header_right.pack(side="right", padx=40)
-        self.time_label = ctk.CTkLabel(self.header_right, text="", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=14))
-        self.time_label.pack(side="right", padx=(25, 0))
+        self.header_right.pack(side="right", padx=30)
+        self.time_label = ctk.CTkLabel(self.header_right, text="", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=13))
+        self.time_label.pack(side="right", padx=(20, 0))
         self.update_time()
-        self.business_type_label = ctk.CTkLabel(self.header_right, text=f"🏢 {self.app.current_business_type}", text_color=Theme.ACCENT, font=Theme.get_font(size=14, weight="bold"))
-        self.business_type_label.pack(side="right")
+
+        role_text = (getattr(self.app, 'current_user_role', '') or 'user').title()
+        user_badge = ctk.CTkFrame(self.header_right, fg_color=Theme.ACCENT_LIGHT, corner_radius=8)
+        user_badge.pack(side="right", padx=(10, 0))
+        self.business_type_label = ctk.CTkLabel(
+            user_badge,
+            text=f"🏢 {self.app.current_business_type}  •  {role_text}",
+            text_color=Theme.ACCENT_HOVER,
+            font=Theme.get_font(size=13, weight="bold")
+        )
+        self.business_type_label.pack(padx=12, pady=6)
 
         self.content_container = ctk.CTkFrame(self.main_area, fg_color="transparent")
         self.content_container.grid(row=1, column=0, sticky="nsew", padx=40, pady=40)
@@ -174,7 +192,7 @@ class MainWindow:
         self.show_dashboard()
 
     def update_time(self):
-        self.time_label.configure(text=time.strftime("%A, %b %d • %H:%M %p"))
+        self.time_label.configure(text=time.strftime("%A, %b %d • %I:%M %p"))
         self.master.after(10000, self.update_time)
 
     def load_module(self, show_func, title):
@@ -183,6 +201,7 @@ class MainWindow:
         for btn_text, btn in self.nav_buttons.items():
             if title in btn_text: btn.configure(fg_color=Theme.SIDEBAR_ACTIVE, text_color="white")
             else: btn.configure(fg_color="transparent", text_color="#94a3b8")
+        self.master.update_idletasks()
         proxy = FrameProxy(self.content_frame, self.show_dashboard)
         show_func(master=proxy)
 
@@ -193,6 +212,7 @@ class MainWindow:
             else: btn.configure(fg_color="transparent", text_color="#94a3b8")
 
         for widget in self.content_frame.winfo_children(): widget.destroy()
+        self.master.update_idletasks()
 
         db_stats = get_dashboard_stats()
         recent_txs = get_recent_transactions(5)
@@ -214,34 +234,43 @@ class MainWindow:
         ]
         for i, (title, value, color, icon) in enumerate(stats_config):
             stats_grid.grid_columnconfigure(i, weight=1)
-            card = ctk.CTkFrame(stats_grid, fg_color="white", corner_radius=15, border_width=1, border_color="#f1f5f9")
+            card = ctk.CTkFrame(stats_grid, fg_color="white", corner_radius=14, border_width=1, border_color=Theme.BORDER)
             card.grid(row=0, column=i, padx=10, sticky="nsew")
-            ctk.CTkLabel(card, text=icon, font=Theme.get_font(size=28)).pack(pady=(25, 10))
+            ctk.CTkFrame(card, fg_color=color, height=4, corner_radius=2).pack(fill="x", padx=18, pady=(0, 8))
+            ctk.CTkLabel(card, text=icon, font=Theme.get_font(size=28)).pack(pady=(14, 8))
             ctk.CTkLabel(card, text=value, text_color=color, font=Theme.get_font(size=26, weight="bold")).pack()
-            ctk.CTkLabel(card, text=title, text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=14)).pack(pady=(0, 25))
+            ctk.CTkLabel(card, text=title, text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=13, weight="bold")).pack(pady=(4, 22))
 
         bottom_grid = ctk.CTkFrame(dash_scroll, fg_color="transparent")
-        bottom_grid.pack(fill="both", expand=True, pady=40)
+        bottom_grid.pack(fill="both", expand=True, pady=30)
         bottom_grid.grid_columnconfigure(0, weight=2); bottom_grid.grid_columnconfigure(1, weight=1)
 
-        activity_card = ctk.CTkFrame(bottom_grid, fg_color="white", corner_radius=15, border_width=1, border_color="#f1f5f9")
+        activity_card = ctk.CTkFrame(bottom_grid, fg_color="white", corner_radius=14, border_width=1, border_color=Theme.BORDER)
         activity_card.grid(row=0, column=0, padx=10, sticky="nsew")
-        ctk.CTkLabel(activity_card, text="Recent Transactions", text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=18, weight="bold")).pack(anchor="w", padx=30, pady=(25, 20))
+        ctk.CTkLabel(activity_card, text="Recent Transactions", text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=18, weight="bold")).pack(anchor="w", padx=30, pady=(25, 16))
         
         if not recent_txs:
             ctk.CTkLabel(activity_card, text="No transactions recorded yet.", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=14)).pack(pady=20)
         else:
+            status_styles = {
+                "paid": (Theme.SUCCESS_LIGHT, Theme.SUCCESS_HOVER),
+                "partially_paid": (Theme.WARNING_LIGHT, "#b45309"),
+                "unpaid": (Theme.DANGER_LIGHT, Theme.DANGER_HOVER),
+            }
             for tx in recent_txs:
                 row = ctk.CTkFrame(activity_card, fg_color="transparent"); row.pack(fill="x", padx=30, pady=10)
                 ctk.CTkLabel(row, text=f"#{tx['id']}", text_color=Theme.ACCENT, font=Theme.get_font(size=14, weight="bold")).pack(side="left")
                 ctk.CTkLabel(row, text=tx['name'], text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=14)).pack(side="left", padx=20)
-                ctk.CTkLabel(row, text=tx['bill_date'], text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=13)).pack(side="right")
-                ctk.CTkLabel(row, text=format_currency(tx['total_amount']), text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=14, weight="bold")).pack(side="right", padx=25)
-                ctk.CTkFrame(activity_card, height=1, fg_color="#f8fafc").pack(fill="x", padx=30)
+                st = (tx.get('payment_status') or 'unpaid').lower()
+                st_bg, st_fg = status_styles.get(st, (Theme.INPUT_BG, Theme.TEXT_MUTED))
+                ctk.CTkLabel(row, text=st.replace("_", " ").upper(), fg_color=st_bg, text_color=st_fg, corner_radius=6, padx=8, pady=2, font=Theme.get_font(size=11, weight="bold")).pack(side="right", padx=(10, 0))
+                ctk.CTkLabel(row, text=tx['bill_date'], text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=12)).pack(side="right", padx=12)
+                ctk.CTkLabel(row, text=format_currency(tx['total_amount']), text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=14, weight="bold")).pack(side="right", padx=12)
+                ctk.CTkFrame(activity_card, height=1, fg_color="#f1f5f9").pack(fill="x", padx=30)
 
-        actions_card = ctk.CTkFrame(bottom_grid, fg_color="white", corner_radius=15, border_width=1, border_color="#f1f5f9")
+        actions_card = ctk.CTkFrame(bottom_grid, fg_color="white", corner_radius=14, border_width=1, border_color=Theme.BORDER)
         actions_card.grid(row=0, column=1, padx=10, sticky="nsew")
-        ctk.CTkLabel(actions_card, text="Quick Actions", text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=18, weight="bold")).pack(anchor="w", padx=30, pady=(25, 20))
+        ctk.CTkLabel(actions_card, text="Quick Actions", text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=18, weight="bold")).pack(anchor="w", padx=30, pady=(25, 16))
         
         is_wholesale = getattr(self.app, 'current_sub_business_type', '') == 'Wholesale'
         sales_txt = "💰 Wholesale Billing" if is_wholesale else "💰 New Sale"
@@ -252,7 +281,7 @@ class MainWindow:
             ("⚙️ Settings", lambda: self.load_module(self.app.show_settings_window, "Settings")),
         ]
         for txt, cmd in action_btns:
-            ctk.CTkButton(actions_card, text=txt, command=cmd, fg_color="#f8fafc", text_color=Theme.TEXT_MAIN, hover_color="#f1f5f9", height=50, anchor="w", corner_radius=10, border_width=1, border_color=Theme.BORDER, font=Theme.get_font(size=14, weight="bold")).pack(fill="x", padx=30, pady=6)
+            ctk.CTkButton(actions_card, text=txt, command=cmd, fg_color=Theme.INPUT_BG, text_color=Theme.TEXT_MAIN, hover_color=Theme.ACCENT_LIGHT, height=48, anchor="w", corner_radius=10, border_width=1, border_color=Theme.BORDER, font=Theme.get_font(size=14, weight="bold")).pack(fill="x", padx=30, pady=6)
 
     def update_business_type_display(self):
         self.business_type_label.configure(text=f"🏢 {self.app.current_business_type}")

@@ -108,10 +108,27 @@ class DS_APP:
                 window.after(250, lambda: window.winfo_exists() and window.attributes("-topmost", False))
         window.after(100, _show)
 
+    def _bind_quit_shortcut(self, window, callback):
+        """Bind 'q' and 'Q' across the window hierarchy, ignoring text input widgets."""
+        def _on_q(event):
+            try:
+                if event.widget.winfo_class() in ("Entry", "TEntry", "Text", "Spinbox"):
+                    return
+                if event.widget.winfo_toplevel() is not window:
+                    return
+            except Exception:
+                return
+            callback()
+            return "break"
+
+        window.bind_all("<q>", _on_q, add="+")
+        window.bind_all("<Q>", _on_q, add="+")
+
     def show_login_window(self):
         login_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(login_win)
-        LoginWindow(login_win, self)
+        login_inst = LoginWindow(login_win, self)
+        self._bind_quit_shortcut(login_win, login_inst.on_close)
         self._present_window(login_win)
 
     def logout(self):
@@ -149,6 +166,7 @@ class DS_APP:
         main_win.protocol("WM_DELETE_WINDOW", self._on_root_close)  # Make closing this window trigger app exit
         # Pass the trial status AND license status to the MainWindow
         self.main_window_instance = MainWindow(main_win, self, self.is_trial_expired_status, self.is_licensed, self.license_status) # Modified
+        self._bind_quit_shortcut(main_win, self._on_root_close)
         self._present_window(main_win, maximize=True)
 
     def show_products_window(self, master=None):

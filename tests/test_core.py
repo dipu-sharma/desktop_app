@@ -16,6 +16,7 @@ class TestDSAppCore(unittest.TestCase):
         db_config.init_db()
 
     def tearDown(self):
+        db_config.close_cached_connection()
         self.db_patch.stop()
         self.tmp_dir.cleanup()
 

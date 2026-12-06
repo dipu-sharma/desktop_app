@@ -18,6 +18,9 @@ class SubscriptionWindow(ctk.CTkToplevel):
         self.remaining_days = remaining_days
         self.license_status = license_status
 
+        self.bind("<q>", lambda _e: self.on_closing())
+        self.bind("<Q>", lambda _e: self.on_closing())
+
         self.setup_ui()
 
     def setup_ui(self):

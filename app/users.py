@@ -179,7 +179,7 @@ class UsersWindow:
 
         win = ctk.CTkToplevel(self.root)
         win.title("User")
-        win.geometry("450x350") # Adjust dialog geometry
+        center_toplevel_window(win, 450, 350) # Center and bring dialog to front
         frm = ctk.CTkFrame(win, fg_color="transparent")
         frm.pack(fill=ctk.BOTH, expand=True, padx=20, pady=20) # Add padding to the frame
 

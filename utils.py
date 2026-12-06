@@ -400,13 +400,33 @@ def resource_path(relative_path):
     return os.path.join(base_path, relative_path)
 
 def center_toplevel_window(window, width, height):
-    """Center a Tkinter Toplevel window on the screen."""
+    """Center a Tkinter Toplevel window on the screen and ensure it stays above its parent."""
+    if not isinstance(window, (tk.Tk, tk.Toplevel)):
+        return
     window.update_idletasks() # Ensure window dimensions are updated
     screen_w = window.winfo_screenwidth()
     screen_h = window.winfo_screenheight()
     x = int((screen_w / 2) - (width / 2))
     y = int((screen_h / 2) - (height / 2))
     window.geometry(f"{width}x{height}+{x}+{y}")
+
+    def _bring_to_front():
+        if not window.winfo_exists():
+            return
+        try:
+            if window.master is not None:
+                parent = window.master.winfo_toplevel()
+                if parent is not window and parent.winfo_exists() and parent.state() != "withdrawn":
+                    window.transient(parent)
+        except Exception:
+            pass
+        window.deiconify()
+        window.lift()
+        window.attributes("-topmost", True)
+        window.focus_force()
+        window.after(200, lambda: window.winfo_exists() and window.attributes("-topmost", False))
+
+    window.after(10, _bring_to_front)
 
 
 import customtkinter as ctk

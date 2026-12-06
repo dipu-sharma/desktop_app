@@ -29,14 +29,17 @@ class LoginWindow:
             border_width=1, 
             border_color=Theme.BORDER,
             width=380,
-            height=550
+            height=560
         )
         card.place(relx=0.5, rely=0.5, anchor="center")
         card.pack_propagate(False)
 
+        # Top Accent Strip
+        ctk.CTkFrame(card, fg_color=Theme.ACCENT, height=6, corner_radius=0).pack(fill="x", side="top")
+
         # Logo / Title Section
         header_frame = ctk.CTkFrame(card, fg_color="transparent")
-        header_frame.pack(pady=(40, 30))
+        header_frame.pack(pady=(35, 25))
 
         ctk.CTkLabel(
             header_frame,
@@ -74,6 +77,7 @@ class LoginWindow:
             fg_color="#f8fafc"
         )
         self.username_entry.pack(fill="x", pady=(0, 15))
+        self.username_entry.bind("<Return>", lambda e: self.password_entry.focus_set())
 
         # Password
         ctk.CTkLabel(
@@ -94,6 +98,7 @@ class LoginWindow:
             fg_color="#f8fafc"
         )
         self.password_entry.pack(fill="x", pady=(0, 10))
+        self.password_entry.bind("<Return>", lambda e: self.login())
 
         # Options Row (Show Pass & Forgot)
         options_frame = ctk.CTkFrame(form_frame, fg_color="transparent")

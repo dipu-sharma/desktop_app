@@ -3,6 +3,7 @@ import sqlite3
 import sqlcipher3.dbapi2 as sqlite3_cipher
 import configparser
 import os
+import threading
 from typing import List, Dict, Any, Tuple, Callable
 
 import sys
@@ -54,14 +55,63 @@ def get_db_password() -> str:
     return get_backup_password()
 
 
+_thread_local = threading.local()
+
+
+class _ReusableConnection:
+    """Thin proxy around a thread-local SQLCipher connection so close() keeps the connection warm."""
+    def __init__(self, conn):
+        self._conn = conn
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    @property
+    def row_factory(self):
+        return self._conn.row_factory
+
+    @row_factory.setter
+    def row_factory(self, value):
+        self._conn.row_factory = value
+
+    def close(self):
+        # Keep the thread-local connection open to avoid re-running SQLCipher KDF on every query.
+        pass
+
+    def force_close(self):
+        self._conn.close()
+
+
+def close_cached_connection():
+    """Close the current thread's cached connection if open."""
+    cached = getattr(_thread_local, 'conn_entry', None)
+    if cached is not None:
+        try:
+            cached[1].force_close()
+        except Exception:
+            pass
+        _thread_local.conn_entry = None
+
+
 def get_connection():
+    cached = getattr(_thread_local, 'conn_entry', None)
+    if cached is not None and cached[0] == DB_FILE:
+        conn = cached[1]
+        conn.row_factory = sqlite3_cipher.Row
+        return conn
+
+    if cached is not None:
+        close_cached_connection()
+
     db_password = get_db_password().replace("'", "''")
-    conn = sqlite3_cipher.connect(DB_FILE, timeout=20)
-    conn.execute(f"PRAGMA key = '{db_password}';")
-    conn.row_factory = sqlite3_cipher.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA journal_mode = WAL;")
-    return conn
+    raw_conn = sqlite3_cipher.connect(DB_FILE, timeout=20)
+    raw_conn.execute(f"PRAGMA key = '{db_password}';")
+    raw_conn.row_factory = sqlite3_cipher.Row
+    raw_conn.execute("PRAGMA foreign_keys = ON;")
+    raw_conn.execute("PRAGMA journal_mode = WAL;")
+    wrapped = _ReusableConnection(raw_conn)
+    _thread_local.conn_entry = (DB_FILE, wrapped)
+    return wrapped
 
 
 def get_backup_password():
@@ -430,6 +480,8 @@ def _migrate_plaintext_db_if_needed():
         header = f.read(16)
     if header != b'SQLite format 3\x00':
         return
+
+    close_cached_connection()
 
     temp_encrypted = DB_FILE + '.encrypting'
     if os.path.exists(temp_encrypted):

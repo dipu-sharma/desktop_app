@@ -12,8 +12,9 @@ class RegisterWindow:
         self.master = master
         self.app = app
         self.master.title("Register New User")
-        center_toplevel_window(self.master, 500, 550)  # Use utility function
+        center_toplevel_window(self.master, 480, 680)  # Use utility function
         self.master.resizable(False, False)
+        self.master.protocol("WM_DELETE_WINDOW", self.back_to_login)
         self.master.configure(fg_color=Theme.BG_MAIN)
 
         Theme.apply_style(self.master)
@@ -21,13 +22,12 @@ class RegisterWindow:
         self.setup_ui()
 
     def setup_ui(self):
-        frame = ctk.CTkFrame(self.master, corner_radius=15, width=400, height=500)
-        frame.place(relx=0.5, rely=0.5, anchor="center")
+        frame = ctk.CTkFrame(self.master, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
+        frame.pack(fill="both", expand=True, padx=30, pady=25)
 
-        frame.grid_rowconfigure((0, 1, 2, 3, 4, 5, 6, 7, 8), weight=0)
         frame.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(frame, text="Register", font=("Helvetica", 24, "bold")).grid(
+        ctk.CTkLabel(frame, text="Register", font=Theme.get_font(size=24, weight="bold"), text_color=Theme.ACCENT).grid(
             row=0, column=0, pady=(20, 10)
         )
 
@@ -103,8 +103,12 @@ class RegisterWindow:
 
         # Back to Login
         ctk.CTkButton(
-            frame, text="Back to Login", command=self.master.destroy, fg_color="gray"
+            frame, text="Back to Login", command=self.back_to_login, fg_color="gray"
         ).grid(row=14, column=0, padx=40, pady=(0, 20))
+
+    def back_to_login(self):
+        self.master.destroy()
+        self.app.show_login_window()
 
     def _on_sub_type_change(self, value):
         if value == SubBusinessType.WHOLESALE.value:

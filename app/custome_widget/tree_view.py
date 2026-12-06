@@ -29,8 +29,8 @@ class CTKTreeview(ctk.CTkFrame):
         self._load_icons()
 
         # Header Frame (Fixed at top)
-        self.header_frame = ctk.CTkFrame(self, fg_color="#f8fafc", height=45, corner_radius=0)
-        self.header_frame.pack(fill="x", side="top")
+        self.header_frame = ctk.CTkFrame(self, fg_color="#f1f5f9", height=44, corner_radius=8, border_width=1, border_color=Theme.BORDER)
+        self.header_frame.pack(fill="x", side="top", pady=(0, 4))
         
         # Scrollable area for data
         self.scrollable_frame = ctk.CTkScrollableFrame(self, fg_color="transparent", corner_radius=0)
@@ -82,13 +82,14 @@ class CTKTreeview(ctk.CTkFrame):
         self._data.append(list(values))
 
     def _draw_row(self, row_index, full_values):
-        row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color="transparent", corner_radius=0, height=50)
-        row_frame.pack(fill="x")
+        base_bg = "#ffffff" if row_index % 2 == 0 else "#f8fafc"
+        row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color=base_bg, corner_radius=6, height=48)
+        row_frame.pack(fill="x", pady=1)
         self.setup_grid(row_frame)
         
         # Add a thin separator at the bottom of each row
         sep = ctk.CTkFrame(self.scrollable_frame, height=1, fg_color="#f1f5f9")
-        sep.pack(fill="x", padx=10)
+        sep.pack(fill="x", padx=8)
 
         row_widgets = []
         val_map = dict(zip(self.all_columns, full_values))
@@ -111,13 +112,13 @@ class CTKTreeview(ctk.CTkFrame):
                         width=32, 
                         height=32,
                         corner_radius=8,
-                        fg_color="transparent", 
+                        fg_color=style["bg"], 
                         text_color=style["color"], 
                         hover_color=style["hover"],
-                        font=Theme.get_font(size=16),
+                        font=Theme.get_font(size=15),
                         command=lambda k=action_key, d=full_values: self.action_callback(k, d) if self.action_callback else None
                     )
-                    btn.pack(side="left", padx=2)
+                    btn.pack(side="left", padx=3)
                 row_widgets.append(actions_container)
             else:
                 label = ctk.CTkLabel(
@@ -127,13 +128,15 @@ class CTKTreeview(ctk.CTkFrame):
                     text_color=Theme.TEXT_MAIN,
                     anchor="w"
                 )
-                label.grid(row=0, column=i, sticky="w", padx=20, pady=12)
+                label.grid(row=0, column=i, sticky="w", padx=20, pady=11)
                 label.bind("<Button-1>", lambda event, r=row_index, f=row_frame: self._on_row_select(r, f))
+                label.bind("<Enter>", lambda e, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
+                label.bind("<Leave>", lambda e, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
                 row_widgets.append(label)
         
         row_frame.bind("<Button-1>", lambda event, r=row_index, f=row_frame: self._on_row_select(r, f))
-        row_frame.bind("<Enter>", lambda e, f=row_frame: f.configure(fg_color="#f8fafc") if self._selected_row_index != row_index else None)
-        row_frame.bind("<Leave>", lambda e, f=row_frame: f.configure(fg_color="transparent") if self._selected_row_index != row_index else None)
+        row_frame.bind("<Enter>", lambda e, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
+        row_frame.bind("<Leave>", lambda e, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
         
         self._widgets.append((row_frame, row_widgets))
         
@@ -155,10 +158,11 @@ class CTKTreeview(ctk.CTkFrame):
 
     def _on_row_select(self, row_index, frame):
         if self._selected_row_index != -1 and self._selected_row_index < len(self._widgets):
-            self._widgets[self._selected_row_index][0].configure(fg_color="transparent")
+            prev_bg = "#ffffff" if self._selected_row_index % 2 == 0 else "#f8fafc"
+            self._widgets[self._selected_row_index][0].configure(fg_color=prev_bg)
             
         self._selected_row_index = row_index
-        frame.configure(fg_color="#f1f5f9")
+        frame.configure(fg_color=Theme.ROW_SELECTED)
 
     def _clear_selection(self, event=None):
         # Optional: clear selection if clicking outside
