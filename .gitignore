@@ -19,3 +19,5 @@ config.ini
 ds_app.db
 
 docs/
+build/
+dist/
