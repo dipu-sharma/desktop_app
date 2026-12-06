@@ -89,6 +89,11 @@ class TestDSAppCore(unittest.TestCase):
         self.assertIsInstance(pw, str)
         self.assertTrue(len(pw) > 0)
 
+    def test_database_is_encrypted(self):
+        with open(self.test_db, "rb") as f:
+            header = f.read(16)
+        self.assertNotEqual(header, b"SQLite format 3\x00")
+
 
 if __name__ == "__main__":
     unittest.main()

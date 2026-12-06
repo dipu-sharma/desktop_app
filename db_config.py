@@ -1,9 +1,23 @@
+import ctypes
 import sqlite3
+import sqlcipher3.dbapi2 as sqlite3_cipher
 import configparser
 import os
 from typing import List, Dict, Any, Tuple, Callable
 
 import sys
+
+FILE_ATTRIBUTE_HIDDEN = 0x02
+
+
+def _hide_path_windows(path: str):
+    """Set the Windows HIDDEN attribute on a file or directory when running installed/bundled."""
+    if os.name == 'nt' and hasattr(sys, '_MEIPASS') and os.path.exists(path):
+        try:
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), FILE_ATTRIBUTE_HIDDEN)
+        except Exception:
+            pass
+
 
 def get_base_path():
     """Get the correct base path for both normal and PyInstaller bundled environment"""
@@ -15,26 +29,43 @@ def get_base_path():
             path = os.path.join(app_data, 'DS_APP')
             if not os.path.exists(path):
                 os.makedirs(path)
+            _hide_path_windows(path)
             return path
         return os.path.dirname(sys.executable)
     return os.path.abspath(os.path.dirname(__file__))
 
 DB_FILE = os.path.join(get_base_path(), 'ds_app.db')
 
-def get_connection():
-    conn = sqlite3.connect(DB_FILE, timeout=20)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA journal_mode = WAL;")
-    return conn
 
-def get_backup_password():
+def _read_config() -> configparser.ConfigParser:
     config = configparser.ConfigParser()
     base_dir = getattr(sys, '_MEIPASS', os.path.abspath(os.path.dirname(__file__)))
     config_path = os.path.join(base_dir, 'config.ini')
     if not os.path.exists(config_path):
         config_path = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'config.ini')
     config.read(config_path)
+    return config
+
+
+def get_db_password() -> str:
+    config = _read_config()
+    if 'database' in config and 'password' in config['database']:
+        return config['database']['password']
+    return get_backup_password()
+
+
+def get_connection():
+    db_password = get_db_password().replace("'", "''")
+    conn = sqlite3_cipher.connect(DB_FILE, timeout=20)
+    conn.execute(f"PRAGMA key = '{db_password}';")
+    conn.row_factory = sqlite3_cipher.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL;")
+    return conn
+
+
+def get_backup_password():
+    config = _read_config()
     if 'backup' not in config or 'password' not in config['backup']:
         raise KeyError("Missing [backup] password in config.ini")
     return config['backup']['password']
@@ -391,7 +422,43 @@ _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (12, migration_v12_add_bill_drafts_table),
 ]
 
+def _migrate_plaintext_db_if_needed():
+    """If DB_FILE exists as an unencrypted SQLite file, convert it to an encrypted SQLCipher DB."""
+    if not os.path.exists(DB_FILE) or os.path.getsize(DB_FILE) < 16:
+        return
+    with open(DB_FILE, 'rb') as f:
+        header = f.read(16)
+    if header != b'SQLite format 3\x00':
+        return
+
+    temp_encrypted = DB_FILE + '.encrypting'
+    if os.path.exists(temp_encrypted):
+        os.remove(temp_encrypted)
+
+    src_conn = sqlite3.connect(DB_FILE)
+    dest_conn = sqlite3_cipher.connect(temp_encrypted)
+    try:
+        db_password = get_db_password().replace("'", "''")
+        dest_conn.execute(f"PRAGMA key = '{db_password}';")
+        schema_dump = "".join(src_conn.iterdump())
+        dest_conn.executescript(schema_dump)
+        dest_conn.commit()
+    finally:
+        dest_conn.close()
+        src_conn.close()
+
+    os.replace(temp_encrypted, DB_FILE)
+    for suffix in ('-wal', '-shm'):
+        wal_path = DB_FILE + suffix
+        if os.path.exists(wal_path):
+            try:
+                os.remove(wal_path)
+            except OSError:
+                pass
+
+
 def init_db():
+    _migrate_plaintext_db_if_needed()
     conn = get_connection()
     cur = conn.cursor()
 
@@ -407,3 +474,6 @@ def init_db():
 
     conn.commit()
     conn.close()
+    _hide_path_windows(DB_FILE)
+    _hide_path_windows(DB_FILE + '-wal')
+    _hide_path_windows(DB_FILE + '-shm')

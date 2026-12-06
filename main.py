@@ -7,7 +7,7 @@ import shutil
 from datetime import datetime
 import sqlite3
 import sqlcipher3.dbapi2 as sqlite3_cipher
-from db_config import init_db, DB_FILE, get_backup_password
+from db_config import init_db, get_connection, get_backup_password
 
 # Importing app
 from app.login import LoginWindow
@@ -288,8 +288,8 @@ class DS_APP:
             # Get the backup password
             backup_password = get_backup_password()
 
-            # Connect to the unencrypted source database
-            src_conn = sqlite3.connect(DB_FILE)
+            # Connect to the source database (encrypted via db_config)
+            src_conn = get_connection()
             src_cursor = src_conn.cursor()
 
             # Ensure the directory exists before creating the file
