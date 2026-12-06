@@ -129,14 +129,14 @@ class CTKTreeview(ctk.CTkFrame):
                     anchor="w"
                 )
                 label.grid(row=0, column=i, sticky="w", padx=20, pady=11)
-                label.bind("<Button-1>", lambda event, r=row_index, f=row_frame: self._on_row_select(r, f))
-                label.bind("<Enter>", lambda e, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
-                label.bind("<Leave>", lambda e, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
+                label.bind("<Button-1>", lambda event=None, r=row_index, f=row_frame: self._on_row_select(r, f))
+                label.bind("<Enter>", lambda e=None, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
+                label.bind("<Leave>", lambda e=None, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
                 row_widgets.append(label)
         
-        row_frame.bind("<Button-1>", lambda event, r=row_index, f=row_frame: self._on_row_select(r, f))
-        row_frame.bind("<Enter>", lambda e, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
-        row_frame.bind("<Leave>", lambda e, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
+        row_frame.bind("<Button-1>", lambda event=None, r=row_index, f=row_frame: self._on_row_select(r, f))
+        row_frame.bind("<Enter>", lambda e=None, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
+        row_frame.bind("<Leave>", lambda e=None, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)
         
         self._widgets.append((row_frame, row_widgets))
         

@@ -1,6 +1,9 @@
 # Ignore Python virtual environments
 venv/
+.venv/
 env/
+build/
+dist/
 */__pycache__/
 *.pyc
 *.pyo

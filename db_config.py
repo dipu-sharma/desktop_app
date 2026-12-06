@@ -460,6 +460,83 @@ def migration_v12_add_bill_drafts_table(cur: sqlite3.Cursor):
     )
     """)
 
+def migration_v13_erp_billing_inventory(cur: sqlite3.Cursor):
+    """Adds invoice/tax/discount columns, stock_movements ledger, and expenses table."""
+    print("Applying migration v13: Adding ERP billing, stock movements, and expenses...")
+    cur.execute("PRAGMA table_info(bills);")
+    bill_cols = {col[1] for col in cur.fetchall()}
+    for col_def in [
+        ("subtotal_amount", "REAL NOT NULL DEFAULT 0"),
+        ("tax_amount", "REAL NOT NULL DEFAULT 0"),
+        ("discount_amount", "REAL NOT NULL DEFAULT 0"),
+        ("invoice_number", "TEXT"),
+    ]:
+        if col_def[0] not in bill_cols:
+            cur.execute(f"ALTER TABLE bills ADD COLUMN {col_def[0]} {col_def[1]};")
+
+    cur.execute("PRAGMA table_info(bill_items);")
+    bi_cols = {col[1] for col in cur.fetchall()}
+    for col_def in [
+        ("tax_rate", "REAL NOT NULL DEFAULT 0"),
+        ("tax_amount", "REAL NOT NULL DEFAULT 0"),
+    ]:
+        if col_def[0] not in bi_cols:
+            cur.execute(f"ALTER TABLE bill_items ADD COLUMN {col_def[0]} {col_def[1]};")
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS stock_movements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL,
+        quantity_delta INTEGER NOT NULL,
+        reference_id INTEGER,
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT,
+        amount REAL NOT NULL,
+        expense_date TEXT NOT NULL DEFAULT (date('now','localtime')),
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+    """)
+
+def migration_v14_gst_and_estimate_bills(cur: sqlite3.Cursor):
+    """Adds bill_type to bills and GST/estimate columns to purchases and purchase_items."""
+    print("Applying migration v14: Adding GST/Estimate bill_type and purchase tax columns...")
+    cur.execute("PRAGMA table_info(bills);")
+    bill_cols = {col[1] for col in cur.fetchall()}
+    if "bill_type" not in bill_cols:
+        cur.execute("ALTER TABLE bills ADD COLUMN bill_type TEXT NOT NULL DEFAULT 'GST_INVOICE';")
+
+    cur.execute("PRAGMA table_info(purchases);")
+    purch_cols = {col[1] for col in cur.fetchall()}
+    for col_def in [
+        ("bill_type", "TEXT NOT NULL DEFAULT 'GST_INVOICE'"),
+        ("subtotal_amount", "REAL NOT NULL DEFAULT 0"),
+        ("tax_amount", "REAL NOT NULL DEFAULT 0"),
+        ("discount_amount", "REAL NOT NULL DEFAULT 0"),
+        ("invoice_number", "TEXT"),
+    ]:
+        if col_def[0] not in purch_cols:
+            cur.execute(f"ALTER TABLE purchases ADD COLUMN {col_def[0]} {col_def[1]};")
+
+    cur.execute("PRAGMA table_info(purchase_items);")
+    pi_cols = {col[1] for col in cur.fetchall()}
+    for col_def in [
+        ("tax_rate", "REAL NOT NULL DEFAULT 0"),
+        ("tax_amount", "REAL NOT NULL DEFAULT 0"),
+    ]:
+        if col_def[0] not in pi_cols:
+            cur.execute(f"ALTER TABLE purchase_items ADD COLUMN {col_def[0]} {col_def[1]};")
+
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
@@ -470,6 +547,8 @@ _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (10, migration_v10_add_gst_dl_to_customers),
     (11, migration_v11_add_gst_dl_to_suppliers),
     (12, migration_v12_add_bill_drafts_table),
+    (13, migration_v13_erp_billing_inventory),
+    (14, migration_v14_gst_and_estimate_bills),
 ]
 
 def _migrate_plaintext_db_if_needed():

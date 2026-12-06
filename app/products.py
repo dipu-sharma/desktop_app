@@ -34,12 +34,20 @@ class ProductsWindow:
         header = ctk.CTkFrame(self.master, fg_color="transparent")
         header.pack(fill="x", padx=35, pady=(30, 15))
         
+        title_box = ctk.CTkFrame(header, fg_color="transparent")
+        title_box.pack(side="left")
         ctk.CTkLabel(
-            header, 
+            title_box, 
             text="📦 Product Inventory", 
             font=Theme.get_font(size=22, weight="bold"), 
             text_color=Theme.TEXT_MAIN
-        ).pack(side="left")
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            title_box,
+            text="Manage catalog pricing, batch numbers, expiry dates & stock thresholds",
+            font=Theme.get_font(size=12),
+            text_color=Theme.TEXT_MUTED
+        ).pack(anchor="w")
         
         ctk.CTkButton(
             header, 

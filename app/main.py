@@ -78,6 +78,12 @@ class MainWindow:
             text_color="#94a3b8",
             font=Theme.get_font(size=12)
         ).pack(anchor="w")
+        ctk.CTkLabel(
+            brand_frame,
+            text="● Encrypted & Ready",
+            text_color=Theme.SUCCESS,
+            font=Theme.get_font(size=11, weight="bold")
+        ).pack(anchor="w", pady=(6, 0))
         ctk.CTkFrame(self.sidebar_frame, height=1, fg_color="#1e293b").grid(row=0, column=0, sticky="ews", padx=20)
 
         # Sidebar Buttons
@@ -99,6 +105,7 @@ class MainWindow:
         main_menus.extend([
             ("📋 Inventory", lambda: self.load_module(self.app.show_inventory_window, "Inventory")),
             ("📊 Reports", lambda: self.load_module(self.app.show_reports_window, "Reports")),
+            ("🧾 Expenses", lambda: self.load_module(self.app.show_expenses_window, "Expenses")),
         ])
 
         if not is_wholesale:
@@ -139,7 +146,15 @@ class MainWindow:
             self.nav_buttons[text] = btn
             curr_row += 1
 
-        # Logout button at the bottom
+        # Signed-in user card + Logout button at the bottom
+        user_name_full = getattr(self.app, 'current_username', 'User') or 'User'
+        user_short = user_name_full.split('@')[0].capitalize()
+        user_role = (getattr(self.app, 'current_user_role', '') or 'user').title()
+        user_card = ctk.CTkFrame(self.sidebar_frame, fg_color="#1e293b", corner_radius=10)
+        user_card.grid(row=30, column=0, padx=15, pady=(10, 8), sticky="sew")
+        ctk.CTkLabel(user_card, text=f"👤 {user_short}", text_color="white", font=Theme.get_font(size=13, weight="bold")).pack(anchor="w", padx=12, pady=(10, 0))
+        ctk.CTkLabel(user_card, text=f"{user_role} • {getattr(self.app, 'current_sub_business_type', 'Retail')}", text_color="#94a3b8", font=Theme.get_font(size=11)).pack(anchor="w", padx=12, pady=(0, 10))
+
         self.logout_btn = ctk.CTkButton(
             self.sidebar_frame,
             text="🚪 Logout",
@@ -220,26 +235,53 @@ class MainWindow:
         dash_scroll = ctk.CTkScrollableFrame(self.content_frame, fg_color="transparent")
         dash_scroll.pack(fill="both", expand=True, padx=25, pady=25)
 
-        user_name = getattr(self.app, 'current_username', 'User').split('@')[0].capitalize()
-        ctk.CTkLabel(dash_scroll, text=f"Welcome back, {user_name}!", text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=26, weight="bold")).pack(anchor="w", pady=(10, 5), padx=10)
-        ctk.CTkLabel(dash_scroll, text="Here is what's happening with your business today.", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=14)).pack(anchor="w", pady=(0, 35), padx=10)
+        user_name = (getattr(self.app, 'current_username', 'User') or 'User').split('@')[0].capitalize()
+        hour = int(time.strftime("%H"))
+        greeting = "Good morning" if hour < 12 else ("Good afternoon" if hour < 17 else "Good evening")
+        biz_type = getattr(self.app, 'current_business_type', 'Business')
+        sub_type = getattr(self.app, 'current_sub_business_type', 'Retail')
+        is_wholesale = sub_type == 'Wholesale'
+        sales_txt = "💰 Wholesale Billing" if is_wholesale else "💰 New Sale"
+
+        hero_card = ctk.CTkFrame(dash_scroll, fg_color=Theme.SIDEBAR_BG, corner_radius=16)
+        hero_card.pack(fill="x", padx=10, pady=(4, 22))
+        hero_left = ctk.CTkFrame(hero_card, fg_color="transparent")
+        hero_left.pack(side="left", fill="both", expand=True, padx=28, pady=24)
+        ctk.CTkLabel(hero_left, text=f"{greeting}, {user_name}!", text_color="white", font=Theme.get_font(size=24, weight="bold")).pack(anchor="w")
+        ctk.CTkLabel(
+            hero_left,
+            text=f"Live snapshot for {biz_type} ({sub_type})  •  {time.strftime('%B %d, %Y')}",
+            text_color="#94a3b8",
+            font=Theme.get_font(size=13),
+        ).pack(anchor="w", pady=(4, 0))
+        ctk.CTkButton(
+            hero_card,
+            text=f"🚀 {sales_txt.replace('💰 ', '')}",
+            fg_color=Theme.ACCENT,
+            hover_color=Theme.ACCENT_HOVER,
+            height=42,
+            corner_radius=10,
+            font=Theme.get_font(size=13, weight="bold"),
+            command=lambda: self.load_module(self.app.show_sales_window, sales_txt),
+        ).pack(side="right", padx=28)
 
         stats_grid = ctk.CTkFrame(dash_scroll, fg_color="transparent")
-        stats_grid.pack(fill="x", pady=10)
+        stats_grid.pack(fill="x", pady=6)
         stats_config = [
-            ("Total Products", f"{db_stats['total_products']:,}", Theme.ACCENT, "📦"),
-            ("Low Stock Items", f"{db_stats['low_stock']:,}", Theme.DANGER, "⚠️"),
-            ("Today's Revenue", format_currency(db_stats['today_revenue']), Theme.SUCCESS, "💰"),
-            ("Pending Bills", f"{db_stats['pending_bills']:,}", Theme.WARNING, "🕒"),
+            ("Total Products", f"{db_stats['total_products']:,}", Theme.ACCENT, "📦", "Catalog items tracked"),
+            ("Low Stock Items", f"{db_stats['low_stock']:,}", Theme.DANGER, "⚠️", "Needs restocking soon"),
+            ("Today's Revenue", format_currency(db_stats['today_revenue']), Theme.SUCCESS, "💰", "Collected today"),
+            ("Pending Bills", f"{db_stats['pending_bills']:,}", Theme.WARNING, "🕒", "Awaiting settlement"),
         ]
-        for i, (title, value, color, icon) in enumerate(stats_config):
+        for i, (title, value, color, icon, subtitle) in enumerate(stats_config):
             stats_grid.grid_columnconfigure(i, weight=1)
             card = ctk.CTkFrame(stats_grid, fg_color="white", corner_radius=14, border_width=1, border_color=Theme.BORDER)
             card.grid(row=0, column=i, padx=10, sticky="nsew")
             ctk.CTkFrame(card, fg_color=color, height=4, corner_radius=2).pack(fill="x", padx=18, pady=(0, 8))
-            ctk.CTkLabel(card, text=icon, font=Theme.get_font(size=28)).pack(pady=(14, 8))
+            ctk.CTkLabel(card, text=icon, font=Theme.get_font(size=28)).pack(pady=(12, 6))
             ctk.CTkLabel(card, text=value, text_color=color, font=Theme.get_font(size=26, weight="bold")).pack()
-            ctk.CTkLabel(card, text=title, text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=13, weight="bold")).pack(pady=(4, 22))
+            ctk.CTkLabel(card, text=title, text_color=Theme.TEXT_MAIN, font=Theme.get_font(size=13, weight="bold")).pack(pady=(4, 0))
+            ctk.CTkLabel(card, text=subtitle, text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=11)).pack(pady=(2, 18))
 
         bottom_grid = ctk.CTkFrame(dash_scroll, fg_color="transparent")
         bottom_grid.pack(fill="both", expand=True, pady=30)

@@ -30,14 +30,22 @@ class SalesWindow:
         header = ctk.CTkFrame(self.master, fg_color="transparent")
         header.pack(fill="x", padx=35, pady=(30, 15))
         
+        title_box = ctk.CTkFrame(header, fg_color="transparent")
+        title_box.pack(side="left")
         title_text = f"💰 {self.billing_type_text}"
         self.title_lbl = ctk.CTkLabel(
-            header, 
+            title_box, 
             text=title_text, 
             font=Theme.get_font(size=22, weight="bold"), 
             text_color=Theme.TEXT_MAIN
         )
-        self.title_lbl.pack(side="left")
+        self.title_lbl.pack(anchor="w")
+        ctk.CTkLabel(
+            title_box,
+            text="Create invoices, resume saved drafts, and review recent sales",
+            font=Theme.get_font(size=12),
+            text_color=Theme.TEXT_MUTED
+        ).pack(anchor="w")
 
         tab_nav = ctk.CTkFrame(self.master, fg_color="transparent")
         tab_nav.pack(fill="x", padx=35, pady=5)
@@ -106,10 +114,30 @@ class SalesWindow:
 
         total_card = ctk.CTkFrame(right_panel, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
         total_card.pack(fill="both", expand=True)
-        ctk.CTkLabel(total_card, text="💳 Summary", font=Theme.get_font(weight="bold")).pack(anchor="w", padx=25, pady=(20, 15))
+        ctk.CTkLabel(total_card, text="💳 Summary", font=Theme.get_font(weight="bold")).pack(anchor="w", padx=25, pady=(20, 10))
+
+        type_row = ctk.CTkFrame(total_card, fg_color="transparent")
+        type_row.pack(fill="x", padx=25, pady=(0, 8))
+        ctk.CTkLabel(type_row, text="Bill Type", text_color=Theme.TEXT_MUTED, font=Theme.get_font()).pack(side="left")
+        self.bill_type_var = ctk.StringVar(value="GST Invoice")
+        self.bill_type_seg = ctk.CTkSegmentedButton(
+            type_row,
+            values=["GST Invoice", "Estimate Bill"],
+            variable=self.bill_type_var,
+            command=lambda _v: self.update_totals(),
+        )
+        self.bill_type_seg.pack(side="right")
         
         self.subtotal_lbl = self._create_summary_row(total_card, "Subtotal", "₹0.00")
-        self.tax_lbl = self._create_summary_row(total_card, "Tax", "₹0.00")
+        self.tax_lbl = self._create_summary_row(total_card, "Tax (GST)", "₹0.00")
+
+        disc_row = ctk.CTkFrame(total_card, fg_color="transparent")
+        disc_row.pack(fill="x", padx=25, pady=4)
+        ctk.CTkLabel(disc_row, text="Discount (₹)", text_color=Theme.TEXT_MUTED, font=Theme.get_font()).pack(side="left")
+        self.discount_entry = ctk.CTkEntry(disc_row, width=100, height=30, placeholder_text="0.00", justify="right")
+        self.discount_entry.pack(side="right")
+        self.discount_entry.insert(0, "0")
+        self.discount_entry.bind("<KeyRelease>", lambda _e: self.update_totals())
         
         ctk.CTkFrame(total_card, height=1, fg_color=Theme.BORDER).pack(fill="x", padx=25, pady=20)
         
@@ -274,7 +302,7 @@ class SalesWindow:
             cust = fetch_one("SELECT id FROM customers WHERE name = ? OR phone = ?", (name, phone))
             c_id = cust["id"] if cust else execute_query("INSERT INTO customers (name, phone) VALUES (?, ?)", (name, phone))
 
-        total_amount = sum(float(r[3]) for r in self.cart_tree._data)
+        subtotal, tax_amt, discount_amt, total_amount = self._calculate_cart_totals()
 
         payment_dialog = PaymentDialog(self.master, total_amount, name, self.is_wholesaler)
         self.master.wait_window(payment_dialog)
@@ -284,12 +312,13 @@ class SalesWindow:
 
         try:
             items = [{"product_id": r[4], "quantity": int(r[1]), "price": float(r[2])} for r in self.cart_tree._data]
+            b_type = "ESTIMATE" if self.bill_type_var.get() == "Estimate Bill" else "GST_INVOICE"
             
             if self.edit_id:
-                update_bill(self.edit_id, c_id, items)
+                update_bill(self.edit_id, c_id, items, discount=discount_amt, bill_type=b_type)
                 b_id = self.edit_id
             else:
-                b_id = create_bill(c_id, items)
+                b_id = create_bill(c_id, items, discount=discount_amt, bill_type=b_type)
 
             for p_method, p_amount, p_ref in payment_dialog.payments_to_record:
                 if p_amount > 0:
@@ -329,19 +358,25 @@ class SalesWindow:
         dialog = ctk.CTkToplevel(self.master); dialog.title(f"Invoice #{b_id}"); center_toplevel_window(dialog, 550, 700); self.master.after(100, dialog.grab_set)
         dialog.configure(fg_color="#f8fafc")
         
-        bill = fetch_one("SELECT b.*, COALESCE(c.name, 'Walk-in Customer') AS name, c.phone FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
+        bill = fetch_one("SELECT b.*, COALESCE(c.name, 'Walk-in Customer') AS name, c.phone, COALESCE(c.gst_number, '') AS gst_number FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
         items = fetch_all("SELECT bi.*, p.name FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
         
         paper = ctk.CTkFrame(dialog, fg_color="white", corner_radius=0, border_width=1, border_color="#e2e8f0")
         paper.pack(fill="both", expand=True, padx=40, pady=40)
         
-        title_text = "WHOLESALE INVOICE" if self.is_wholesaler else "RETAIL INVOICE"
-        ctk.CTkLabel(paper, text=title_text, font=ctk.CTkFont(size=24, weight="bold"), text_color=Theme.ACCENT).pack(pady=(30, 5))
-        ctk.CTkLabel(paper, text=f"No: #{b_id}  |  Date: {bill['bill_date']}", text_color=Theme.TEXT_MUTED).pack()
+        is_est = (bill.get("bill_type") == "ESTIMATE")
+        if is_est:
+            title_text = "ESTIMATE / QUOTATION"
+        else:
+            title_text = "WHOLESALE GST INVOICE" if self.is_wholesaler else "RETAIL GST INVOICE"
+        inv_no = bill.get("invoice_number") or f"#{b_id}"
+        ctk.CTkLabel(paper, text=title_text, font=ctk.CTkFont(size=22, weight="bold"), text_color=Theme.ACCENT).pack(pady=(25, 5))
+        ctk.CTkLabel(paper, text=f"No: {inv_no}  |  Date: {bill['bill_date']}", text_color=Theme.TEXT_MUTED).pack()
         
-        info = ctk.CTkFrame(paper, fg_color="transparent"); info.pack(fill="x", padx=30, pady=30)
+        info = ctk.CTkFrame(paper, fg_color="transparent"); info.pack(fill="x", padx=30, pady=24)
         client_tag = "Billed To (Retailer):" if self.is_wholesaler else "Billed To (Customer):"
-        ctk.CTkLabel(info, text=f"{client_tag}\n{bill['name']}\n{bill['phone'] or ''}", justify="left", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left")
+        gst_line = f"\nGSTIN: {bill['gst_number']}" if bill.get("gst_number") else ""
+        ctk.CTkLabel(info, text=f"{client_tag}\n{bill['name']}\n{bill['phone'] or ''}{gst_line}", justify="left", font=ctk.CTkFont(size=13, weight="bold")).pack(side="left")
         
         t_head = ctk.CTkFrame(paper, fg_color="#f1f5f9", height=35); t_head.pack(fill="x", padx=20)
         ctk.CTkLabel(t_head, text="Item Description", font=ctk.CTkFont(size=11, weight="bold")).pack(side="left", padx=10)
@@ -354,11 +389,40 @@ class SalesWindow:
             ctk.CTkLabel(row, text=f"₹{it['quantity']*it['price']:,.2f}", font=ctk.CTkFont(size=13, weight="bold")).pack(side="right")
             ctk.CTkFrame(scroll, height=1, fg_color="#f1f5f9").pack(fill="x")
             
-        footer = ctk.CTkFrame(paper, fg_color="transparent"); footer.pack(fill="x", padx=30, pady=30)
-        ctk.CTkLabel(footer, text="TOTAL AMOUNT", font=ctk.CTkFont(size=14, weight="bold")).pack(side="left")
-        ctk.CTkLabel(footer, text=f"₹{bill['total_amount']:,.2f}", font=ctk.CTkFont(size=22, weight="bold"), text_color=Theme.ACCENT).pack(side="right")
+        footer = ctk.CTkFrame(paper, fg_color="transparent"); footer.pack(fill="x", padx=30, pady=20)
+        sub_val = float(bill.get("subtotal_amount") or 0) or sum(float(it["quantity"]) * float(it["price"]) for it in items)
+        tax_val = float(bill.get("tax_amount") or 0)
+        disc_val = float(bill.get("discount_amount") or 0)
+        ctk.CTkLabel(footer, text=f"Subtotal: ₹{sub_val:,.2f}   |   Tax: ₹{tax_val:,.2f}   |   Discount: -₹{disc_val:,.2f}", text_color=Theme.TEXT_MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", pady=(0, 8))
+        tot_row = ctk.CTkFrame(footer, fg_color="transparent"); tot_row.pack(fill="x")
+        ctk.CTkLabel(tot_row, text="TOTAL AMOUNT", font=ctk.CTkFont(size=14, weight="bold")).pack(side="left")
+        ctk.CTkLabel(tot_row, text=f"₹{bill['total_amount']:,.2f}", font=ctk.CTkFont(size=22, weight="bold"), text_color=Theme.ACCENT).pack(side="right")
         
-        ctk.CTkButton(dialog, text="Close Preview", fg_color=Theme.TEXT_MAIN, command=dialog.destroy).pack(pady=(0, 20))
+        btn_row = ctk.CTkFrame(dialog, fg_color="transparent"); btn_row.pack(pady=(0, 20))
+        ctk.CTkButton(btn_row, text="🖨️ Export HTML Invoice", fg_color=Theme.ACCENT, command=lambda: self._export_html_invoice(bill, items)).pack(side="left", padx=8)
+        ctk.CTkButton(btn_row, text="Close Preview", fg_color=Theme.TEXT_MAIN, command=dialog.destroy).pack(side="left", padx=8)
+
+    def _export_html_invoice(self, bill, items):
+        import tkinter.filedialog, webbrowser, html as html_mod
+        inv_no = bill.get("invoice_number") or f"INV-{bill['id']}"
+        path = tkinter.filedialog.asksaveasfilename(defaultextension=".html", initialfile=f"{inv_no}.html", filetypes=[("HTML Invoice", "*.html")])
+        if not path:
+            return
+        rows_html = "".join(
+            f"<tr><td>{html_mod.escape(str(it['name']))}</td><td>{it['quantity']}</td><td>₹{float(it['price']):,.2f}</td><td>₹{float(it['quantity'])*float(it['price']):,.2f}</td></tr>"
+            for it in items
+        )
+        sub_val = float(bill.get("subtotal_amount") or 0) or sum(float(it["quantity"]) * float(it["price"]) for it in items)
+        tax_val = float(bill.get("tax_amount") or 0)
+        disc_val = float(bill.get("discount_amount") or 0)
+        content = f"""<!doctype html><html><head><meta charset='utf-8'><title>{html_mod.escape(inv_no)}</title>
+        <style>body{{font-family:Segoe UI,sans-serif;max-width:720px;margin:40px auto;color:#1e293b}}table{{width:100%;border-collapse:collapse;margin:20px 0}}th,td{{border-bottom:1px solid #e2e8f0;padding:10px;text-align:left}}th{{background:#f8fafc}}.tot{{text-align:right;font-size:18px;font-weight:bold}}</style>
+        </head><body><h2>DS_APP Invoice {html_mod.escape(inv_no)}</h2><p>Date: {html_mod.escape(str(bill['bill_date']))}<br>Customer: {html_mod.escape(str(bill['name']))}</p>
+        <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>{rows_html}</tbody></table>
+        <p class='tot'>Subtotal: ₹{sub_val:,.2f}<br>Tax: ₹{tax_val:,.2f}<br>Discount: -₹{disc_val:,.2f}<br>Grand Total: ₹{float(bill['total_amount']):,.2f}</p></body></html>"""
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+        webbrowser.open(path)
 
     def load_bill_for_edit(self, b_id):
         try:
@@ -417,9 +481,32 @@ class SalesWindow:
         sel = self.cart_tree.selection()
         if sel: self.cart_tree.delete(sel[0]); self.update_totals()
 
+    def _calculate_cart_totals(self):
+        subtotal = 0.0
+        total_tax = 0.0
+        is_estimate = getattr(self, "bill_type_var", None) is not None and self.bill_type_var.get() == "Estimate Bill"
+        for r in self.cart_tree._data:
+            line_sub = float(r[3])
+            subtotal += line_sub
+            if not is_estimate:
+                tax_row = fetch_one(
+                    "SELECT COALESCE(t.rate, 0) AS rate FROM products p LEFT JOIN taxes t ON p.tax_id = t.id WHERE p.id = ?",
+                    (r[4],),
+                )
+                rate = float(tax_row["rate"]) if tax_row else 0.0
+                total_tax += round(line_sub * (rate / 100.0), 2)
+        try:
+            discount = max(0.0, float(self.discount_entry.get().strip() or 0))
+        except Exception:
+            discount = 0.0
+        grand = max(0.0, subtotal + total_tax - discount)
+        return round(subtotal, 2), round(total_tax, 2), round(discount, 2), round(grand, 2)
+
     def update_totals(self):
-        total = sum(float(r[3]) for r in self.cart_tree._data)
-        self.subtotal_lbl.configure(text=f"₹{total:,.2f}"); self.grand_total_lbl.configure(text=f"₹{total:,.2f}")
+        subtotal, total_tax, _discount, grand = self._calculate_cart_totals()
+        self.subtotal_lbl.configure(text=f"₹{subtotal:,.2f}")
+        self.tax_lbl.configure(text=f"₹{total_tax:,.2f}")
+        self.grand_total_lbl.configure(text=f"₹{grand:,.2f}")
 
 class PaymentDialog(ctk.CTkToplevel):
     def __init__(self, master, amount, customer_name, is_wholesale=False):

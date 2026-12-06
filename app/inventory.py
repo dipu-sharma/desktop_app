@@ -5,7 +5,7 @@ from customtkinter import CTkFont
 import csv
 import traceback
 
-from utils import fetch_all, execute_query, center_toplevel_window, format_currency, sync_all_inventory, show_auto_closing_messagebox
+from utils import fetch_all, execute_query, center_toplevel_window, format_currency, sync_all_inventory, show_auto_closing_messagebox, adjust_stock, get_stock_alerts, get_stock_movements
 from app.custome_widget.tree_view import CTKTreeview
 
 class InventoryWindow:
@@ -35,6 +35,32 @@ class InventoryWindow:
             fg_color="#10b981", hover_color="#059669", font=ctk.CTkFont(size=12, weight="bold"),
             command=self.sync_inventory
         ).pack(side="right")
+
+        ctk.CTkButton(
+            header, text="📜 Stock Ledger", width=130, height=35, corner_radius=8,
+            fg_color="#eff6ff", text_color="#2563eb", hover_color="#dbeafe", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.open_stock_ledger
+        ).pack(side="right", padx=(0, 8))
+
+        # Alert summary badges
+        alerts = get_stock_alerts()
+        alert_bar = ctk.CTkFrame(self.master, fg_color="transparent")
+        alert_bar.pack(fill="x", padx=25, pady=(0, 4))
+        for label, cnt, bg, fg in [
+            ("Low Stock", alerts["low_stock"], "#fffbeb", "#b45309"),
+            ("Out of Stock", alerts["out_of_stock"], "#fef2f2", "#dc2626"),
+            ("Expiring ≤ 30d", alerts["expiring_soon"], "#eff6ff", "#2563eb"),
+        ]:
+            ctk.CTkLabel(
+                alert_bar,
+                text=f"{label}: {cnt}",
+                fg_color=bg,
+                text_color=fg,
+                corner_radius=8,
+                padx=12,
+                pady=4,
+                font=ctk.CTkFont(size=12, weight="bold"),
+            ).pack(side="left", padx=(0, 10))
 
         # Top Controls Card
         controls = ctk.CTkFrame(self.master, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
@@ -142,11 +168,16 @@ class InventoryWindow:
         min_ent.pack(pady=5)
         min_ent.insert(0, str(row_data[5]))
 
+        ctk.CTkLabel(dialog, text="Adjustment Reason:").pack()
+        reason_ent = ctk.CTkEntry(dialog, width=200, placeholder_text="Manual Adjustment")
+        reason_ent.pack(pady=5)
+
         def save():
             try:
                 new_s = int(stock_ent.get())
                 new_m = int(min_ent.get())
-                execute_query("UPDATE inventory SET current_stock=?, minimum_stock=? WHERE product_id=?", (new_s, new_m, p_id))
+                reason = reason_ent.get().strip() or "Manual Adjustment"
+                adjust_stock(p_id, new_s, new_m, reason)
                 self.load_inventory()
                 dialog.destroy()
                 show_auto_closing_messagebox(title="Success", message="Stock levels updated.", master=self.master)
@@ -154,6 +185,22 @@ class InventoryWindow:
                 CTkMessagebox(master=dialog, title="Error", message="Please enter valid numbers.")
 
         ctk.CTkButton(dialog, text="Save Changes", command=save, fg_color=self.accent_color).pack(pady=20)
+
+    def open_stock_ledger(self):
+        dialog = ctk.CTkToplevel(self.master)
+        dialog.title("Stock Movement Ledger")
+        center_toplevel_window(dialog, 820, 520)
+        self.master.after(100, dialog.grab_set)
+
+        cols = ("id", "date", "product", "type", "delta", "notes")
+        widths = {"id": 50, "date": 150, "product": 180, "type": 110, "delta": 70, "notes": 180}
+        tree = CTKTreeview(dialog, columns=cols, column_widths=widths)
+        tree.pack(fill="both", expand=True, padx=20, pady=20)
+        for m in get_stock_movements(100):
+            delta = m["quantity_delta"]
+            delta_str = f"+{delta}" if delta > 0 else str(delta)
+            tree.insert("", "end", values=(m["id"], m["created_at"], m["product_name"], m["movement_type"], delta_str, m.get("notes") or "-"))
+        tree.refresh_view()
 
     def export_inventory(self):
         file_path = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV Files","*.csv")])

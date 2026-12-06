@@ -11,7 +11,7 @@ class LoginWindow:
         self.master = master
         self.app = app
         self.master.title("DS_APP - Secure Login")
-        center_toplevel_window(self.master, 450, 650)
+        center_toplevel_window(self.master, 460, 690)
         self.master.resizable(False, False)
         self.master.protocol("WM_DELETE_WINDOW", self.on_close)
         self.master.configure(fg_color=Theme.BG_MAIN)
@@ -27,37 +27,58 @@ class LoginWindow:
             fg_color=Theme.BG_CARD, 
             corner_radius=20, 
             border_width=1, 
-            border_color=Theme.BORDER,
-            width=380,
-            height=560
+            border_color=Theme.BORDER
         )
-        card.place(relx=0.5, rely=0.5, anchor="center")
-        card.pack_propagate(False)
+        card.pack(fill="both", expand=True, padx=24, pady=24)
 
-        # Top Accent Strip
-        ctk.CTkFrame(card, fg_color=Theme.ACCENT, height=6, corner_radius=0).pack(fill="x", side="top")
+        # Rounded Branded Hero Banner inside the card
+        hero = ctk.CTkFrame(card, fg_color=Theme.SIDEBAR_BG, corner_radius=14)
+        hero.pack(fill="x", padx=14, pady=(14, 0))
 
-        # Logo / Title Section
-        header_frame = ctk.CTkFrame(card, fg_color="transparent")
-        header_frame.pack(pady=(35, 25))
+        hero_inner = ctk.CTkFrame(hero, fg_color="transparent")
+        hero_inner.pack(fill="x", padx=22, pady=18)
 
         ctk.CTkLabel(
-            header_frame,
+            hero_inner,
+            text="SECURE DESKTOP SUITE",
+            fg_color="#1e293b",
+            text_color="#60a5fa",
+            corner_radius=6,
+            padx=8,
+            pady=2,
+            font=Theme.get_font(size=10, weight="bold"),
+        ).pack(anchor="w", pady=(0, 6))
+
+        ctk.CTkLabel(
+            hero_inner,
             text="DS_APP",
-            font=Theme.get_font(size=32, weight="bold"),
-            text_color=Theme.ACCENT,
-        ).pack()
-        
+            font=Theme.get_font(size=28, weight="bold"),
+            text_color="white",
+        ).pack(anchor="w")
+
         ctk.CTkLabel(
-            header_frame, 
-            text="Inventory & Management System", 
-            font=Theme.get_font(size=13), 
-            text_color=Theme.TEXT_MUTED
-        ).pack(pady=(5, 0))
+            hero_inner,
+            text="Smart Inventory • Billing • Analytics",
+            font=Theme.get_font(size=12),
+            text_color="#94a3b8",
+        ).pack(anchor="w", pady=(2, 0))
 
         # Form Section
         form_frame = ctk.CTkFrame(card, fg_color="transparent")
-        form_frame.pack(fill="x", padx=40)
+        form_frame.pack(fill="x", padx=30, pady=(18, 0))
+
+        ctk.CTkLabel(
+            form_frame,
+            text="Welcome back",
+            font=Theme.get_font(size=18, weight="bold"),
+            text_color=Theme.TEXT_MAIN,
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            form_frame,
+            text="Sign in to access your workspace.",
+            font=Theme.get_font(size=12),
+            text_color=Theme.TEXT_MUTED,
+        ).pack(anchor="w", pady=(0, 10))
 
         # Username
         ctk.CTkLabel(

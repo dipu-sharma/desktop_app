@@ -50,12 +50,29 @@ class PurchasesWindow:
         )
         self.supplier_menu.pack(side="left")
 
-        # Notes
+        # Notes & Bill Type
         notes_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
-        notes_row.pack(fill="x", padx=20, pady=(5, 15))
+        notes_row.pack(fill="x", padx=20, pady=(5, 10))
         ctk.CTkLabel(notes_row, text="Notes:", width=80, anchor="w").pack(side="left")
         self.notes_entry = ctk.CTkEntry(notes_row, placeholder_text="Order details...", height=35)
         self.notes_entry.pack(side="left", fill="x", expand=True)
+
+        type_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
+        type_row.pack(fill="x", padx=20, pady=(0, 15))
+        ctk.CTkLabel(type_row, text="Bill Type:", width=80, anchor="w").pack(side="left")
+        self.bill_type_var = ctk.StringVar(value="GST Invoice")
+        self.bill_type_seg = ctk.CTkSegmentedButton(
+            type_row,
+            values=["GST Invoice", "Estimate Bill"],
+            variable=self.bill_type_var,
+            command=lambda _v: self.update_total(),
+        )
+        self.bill_type_seg.pack(side="left", padx=(0, 15))
+        ctk.CTkLabel(type_row, text="Discount (₹):", anchor="w").pack(side="left", padx=(10, 5))
+        self.discount_entry = ctk.CTkEntry(type_row, width=90, height=30, justify="right")
+        self.discount_entry.insert(0, "0")
+        self.discount_entry.pack(side="left")
+        self.discount_entry.bind("<KeyRelease>", lambda _e: self.update_total())
 
         # 2. Right: Last Bill Info
         self.last_bill_card = ctk.CTkFrame(top_grid, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color, cursor="hand2")
@@ -273,11 +290,30 @@ class PurchasesWindow:
         if sel: self.items_tree.delete(sel[0]); self.update_total()
 
     def update_total(self):
-        total = 0.0
+        subtotal = 0.0
+        total_tax = 0.0
+        is_estimate = getattr(self, "bill_type_var", None) is not None and self.bill_type_var.get() == "Estimate Bill"
         for row in self.items_tree._data:
-            try: total += float(row[3])
-            except: pass
-        self.total_lbl.configure(text=f"Grand Total: {format_currency(total)}")
+            try:
+                line_sub = float(row[3])
+                subtotal += line_sub
+                if not is_estimate:
+                    tax_row = fetch_one(
+                        "SELECT COALESCE(t.rate, 0) AS rate FROM products p LEFT JOIN taxes t ON p.tax_id = t.id WHERE p.id = ?",
+                        (str(row[4]),),
+                    )
+                    rate = float(tax_row["rate"]) if tax_row else 0.0
+                    total_tax += round(line_sub * (rate / 100.0), 2)
+            except Exception:
+                pass
+        try:
+            discount = max(0.0, float(self.discount_entry.get().strip() or 0))
+        except Exception:
+            discount = 0.0
+        grand = max(0.0, subtotal + total_tax - discount)
+        self.total_lbl.configure(
+            text=f"Subtotal: {format_currency(subtotal)}  |  GST: {format_currency(total_tax)}  |  Grand Total: {format_currency(grand)}"
+        )
 
     def save_purchase(self):
         if self.supplier_var.get() == f"Select {self.supplier_label}": return CTkMessagebox(master=self.master, title="Error", message=f"Select {self.supplier_label.lower()}.")
@@ -286,13 +322,18 @@ class PurchasesWindow:
         try:
             supplier_id = int(self.supplier_var.get().split(" - ")[0])
             notes = self.notes_entry.get().strip()
+            p_type = "ESTIMATE" if self.bill_type_var.get() == "Estimate Bill" else "GST_INVOICE"
+            try:
+                discount_val = max(0.0, float(self.discount_entry.get().strip() or 0))
+            except Exception:
+                discount_val = 0.0
             items_list = [{"product_id": str(row[4]), "quantity": int(row[1]), "price": float(row[2])} for row in self.items_tree._data]
             
             if self.edit_id:
-                update_purchase(self.edit_id, supplier_id, items_list, notes)
+                update_purchase(self.edit_id, supplier_id, items_list, notes, discount=discount_val, bill_type=p_type)
                 show_auto_closing_messagebox(title="Success", message=f"Purchase Order #{self.edit_id} updated successfully.", master=self.master)
             else:
-                pid = create_purchase(supplier_id, items_list, notes)
+                pid = create_purchase(supplier_id, items_list, notes, discount=discount_val, bill_type=p_type)
                 show_auto_closing_messagebox(title="Success", message=f"Purchase Order #{pid} saved. Inventory updated.", master=self.master)
             
             self.reset_form()

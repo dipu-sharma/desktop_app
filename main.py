@@ -201,6 +201,15 @@ class DS_APP:
         else:
             ReportsWindow(master, self)
 
+    def show_expenses_window(self, master=None):
+        from app.expenses import ExpensesWindow
+        if master is None:
+            expenses_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(expenses_win)
+            ExpensesWindow(expenses_win, self)
+        else:
+            ExpensesWindow(master, self)
+
     def show_settings_window(self, master=None):
         if master is None:
             settings_win = ctk.CTkToplevel(self.root)
