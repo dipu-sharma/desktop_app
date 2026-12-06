@@ -1,7 +1,41 @@
+import hashlib
+import hmac
+import os
 import tkinter as tk # New Import
 from db_config import get_connection
 from typing import Iterable, Optional, Sequence, Any, Dict, Union, List, Tuple
 from datetime import datetime, timedelta
+
+
+def is_password_hashed(stored_password: str) -> bool:
+    """Return True if the stored password uses the scrypt$<salt>$<hash> format."""
+    if not stored_password or not isinstance(stored_password, str):
+        return False
+    parts = stored_password.split("$")
+    return len(parts) == 3 and parts[0] == "scrypt"
+
+
+def hash_password(password: str) -> str:
+    """Hash a plaintext password using scrypt with a random 16-byte salt."""
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+    return f"scrypt${salt.hex()}${derived.hex()}"
+
+
+def verify_password(password: str, stored_password: str) -> bool:
+    """Verify a plaintext password against a scrypt hash or legacy plaintext value."""
+    if not stored_password:
+        return False
+    if is_password_hashed(stored_password):
+        try:
+            _, salt_hex, hash_hex = stored_password.split("$")
+            salt = bytes.fromhex(salt_hex)
+            expected = bytes.fromhex(hash_hex)
+            actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1)
+            return hmac.compare_digest(actual, expected)
+        except Exception:
+            return False
+    return hmac.compare_digest(password, stored_password)
 
 
 def execute_transaction(queries_with_params: List[Tuple[str, Sequence[Any]]]) -> bool:
@@ -142,16 +176,27 @@ def get_last_bill(customer_id: int):
 
 
 def create_bill(customer_id: Optional[int], items: Iterable[dict]) -> int:
-    total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+    items_list = list(items)
+    total = sum(float(it["price"]) * int(it["quantity"]) for it in items_list)
     conn = get_connection()
     try:
         cur = conn.cursor()
+        for it in items_list:
+            qty = int(it["quantity"])
+            if qty <= 0:
+                raise ValueError(f"Quantity must be positive for product {it['product_id']}.")
+            cur.execute("SELECT current_stock FROM inventory WHERE product_id = ?", (it["product_id"],))
+            inv_row = cur.fetchone()
+            available = inv_row["current_stock"] if inv_row else 0
+            if available < qty:
+                raise ValueError(f"Insufficient stock for product {it['product_id']} (available: {available}, requested: {qty}).")
+
         cur.execute(
             "INSERT INTO bills (customer_id, total_amount, payment_status) VALUES (?, ?, 'unpaid')",
             (customer_id, total)
         )
         bill_id = cur.lastrowid
-        for it in items:
+        for it in items_list:
             cur.execute("""
                 INSERT INTO bill_items (bill_id, product_id, quantity, price)
                 VALUES (?, ?, ?, ?)
@@ -167,6 +212,7 @@ def create_bill(customer_id: Optional[int], items: Iterable[dict]) -> int:
         conn.close()
 
 def update_bill(bill_id: int, customer_id: Optional[int], items: Iterable[dict]) -> bool:
+    items_list = list(items)
     conn = get_connection()
     try:
         cur = conn.cursor()
@@ -175,16 +221,27 @@ def update_bill(bill_id: int, customer_id: Optional[int], items: Iterable[dict])
         old_items = cur.fetchall()
         for item in old_items:
             cur.execute("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (item["quantity"], item["product_id"]))
+
+        # 2. Validate stock for new items
+        for it in items_list:
+            qty = int(it["quantity"])
+            if qty <= 0:
+                raise ValueError(f"Quantity must be positive for product {it['product_id']}.")
+            cur.execute("SELECT current_stock FROM inventory WHERE product_id = ?", (it["product_id"],))
+            inv_row = cur.fetchone()
+            available = inv_row["current_stock"] if inv_row else 0
+            if available < qty:
+                raise ValueError(f"Insufficient stock for product {it['product_id']} (available: {available}, requested: {qty}).")
         
-        # 2. Delete old items
+        # 3. Delete old items
         cur.execute("DELETE FROM bill_items WHERE bill_id = ?", (bill_id,))
         
-        # 3. Update bill header
-        total = sum(float(it["price"]) * int(it["quantity"]) for it in items)
+        # 4. Update bill header
+        total = sum(float(it["price"]) * int(it["quantity"]) for it in items_list)
         cur.execute("UPDATE bills SET customer_id = ?, total_amount = ? WHERE id = ?", (customer_id, total, bill_id))
         
-        # 4. Insert new items and update stock
-        for it in items:
+        # 5. Insert new items and update stock
+        for it in items_list:
             cur.execute("""
                 INSERT INTO bill_items (bill_id, product_id, quantity, price)
                 VALUES (?, ?, ?, ?)
@@ -259,21 +316,26 @@ def update_purchase(purchase_id: int, supplier_id: int, items: Iterable[dict], n
         conn.close()
 
 def sync_all_inventory():
-    """Recalculates all inventory stock from scratch based on purchases and bills."""
-    # 1. Reset all stock to 0
-    execute_query("UPDATE inventory SET current_stock = 0")
-    
-    # 2. Add stock from all purchase items
-    purchases = fetch_all("SELECT product_id, SUM(quantity) as total_in FROM purchase_items GROUP BY product_id")
-    for p in purchases:
-        execute_query("UPDATE inventory SET current_stock = current_stock + ? WHERE product_id = ?", (p['total_in'], p['product_id']))
-        
-    # 3. Subtract stock from all bill items
-    sales = fetch_all("SELECT product_id, SUM(quantity) as total_out FROM bill_items GROUP BY product_id")
-    for s in sales:
-        execute_query("UPDATE inventory SET current_stock = current_stock - ? WHERE product_id = ?", (s['total_out'], s['product_id']))
-    
-    return True
+    """Recalculates all inventory stock from scratch based on purchases and bills in a single transaction."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("UPDATE inventory SET current_stock = 0")
+        cur.execute("""
+            UPDATE inventory
+            SET current_stock = current_stock + COALESCE(
+                (SELECT SUM(quantity) FROM purchase_items WHERE product_id = inventory.product_id), 0
+            ) - COALESCE(
+                (SELECT SUM(quantity) FROM bill_items WHERE product_id = inventory.product_id), 0
+            )
+        """)
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def record_payment(bill_id: int, amount: float, method: str, reference: str = "") -> int:
@@ -319,10 +381,23 @@ def search_products(term: str) -> Iterable[Dict]:
     like_term = f"%{term}%"
     return fetch_all("""
         SELECT * FROM products
-        WHERE id LIKE ? OR name LIKE ? OR manufacturer LIKE ? OR category LIKE ? OR batch_number LIKE ? OR expiry LIKE ?
+        WHERE id LIKE ? OR name LIKE ? OR manufacturer LIKE ? OR category LIKE ? OR batch_number LIKE ? OR product_expiry LIKE ?
         ORDER BY name ASC
         LIMIT 100
     """, (like_term, like_term, like_term, like_term, like_term, like_term))
+
+import sys
+import os
+
+def resource_path(relative_path):
+    """ Get absolute path to resource, works for dev and for PyInstaller """
+    try:
+        # PyInstaller creates a temp folder and stores path in _MEIPASS
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+
+    return os.path.join(base_path, relative_path)
 
 def center_toplevel_window(window, width, height):
     """Center a Tkinter Toplevel window on the screen."""
@@ -427,9 +502,9 @@ def get_dashboard_stats():
 def get_recent_transactions(limit=5):
     """Fetches the most recent sales transactions."""
     return fetch_all("""
-        SELECT b.id, b.bill_date, c.name, b.total_amount, b.payment_status
+        SELECT b.id, b.bill_date, COALESCE(c.name, 'Walk-in Customer') AS name, b.total_amount, b.payment_status
         FROM bills b
-        JOIN customers c ON b.customer_id = c.id
+        LEFT JOIN customers c ON b.customer_id = c.id
         ORDER BY b.id DESC
         LIMIT ?
     """, (limit,))

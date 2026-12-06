@@ -113,7 +113,7 @@ class ReportsWindow:
         tree = CTKTreeview(table_card, columns=cols, height=15)
         tree.pack(fill="both", expand=True, padx=20, pady=20)
         
-        rows = fetch_all("SELECT b.id, b.bill_date, c.name, b.total_amount, b.payment_status FROM bills b JOIN customers c ON b.customer_id = c.id WHERE date(b.bill_date) BETWEEN ? AND ? ORDER BY b.id DESC", (sd, ed))
+        rows = fetch_all("SELECT b.id, b.bill_date, COALESCE(c.name, 'Walk-in Customer') AS name, b.total_amount, b.payment_status FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE date(b.bill_date) BETWEEN ? AND ? ORDER BY b.id DESC", (sd, ed))
         for r in rows:
             tree.insert("", "end", values=(r['id'], r['bill_date'], r['name'], format_currency(r['total_amount']), r['payment_status'].upper()))
         tree.refresh_view()

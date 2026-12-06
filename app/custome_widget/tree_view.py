@@ -40,17 +40,15 @@ class CTKTreeview(ctk.CTkFrame):
 
     def _load_icons(self):
         self.icons = {}
-        # Get the root directory of the project (assuming this file is in app/custome_widget/)
-        base_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from utils import resource_path
         
         for key, style in self.action_styles.items():
             rel_path = style.get("icon_path")
             if rel_path:
-                full_path = os.path.join(base_path, rel_path)
+                full_path = resource_path(rel_path)
                 if os.path.exists(full_path):
                     try:
                         img = Image.open(full_path)
-                        # Increased size for better visibility
                         self.icons[key] = ctk.CTkImage(light_image=img, dark_image=img, size=(20, 20))
                     except Exception as e:
                         print(f"Error loading icon {full_path}: {e}")

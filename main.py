@@ -43,6 +43,11 @@ class DS_APP:
         self.root = ctk.CTk()
         self.root.withdraw()  # hide until login
         self.root.protocol("WM_DELETE_WINDOW", self._on_root_close)
+
+        self.current_business_type = None
+        self.current_sub_business_type = None
+        self.current_user_role = None
+        self.current_username = None
         
         self.system_id = get_system_id() # Get system ID
         self.license_status = check_license_file() # Get detailed license status
@@ -65,13 +70,13 @@ class DS_APP:
 
         if self.is_trial_expired_status:
             # If trial is expired, show window and prevent main app from starting
-            # Pass full license_status to SubscriptionWindow
             sub_win = SubscriptionWindow(self.root, self.remaining_trial_days_count, self.license_status)
-            # Ensure the subscription window is on top and blocks interaction with root
             sub_win.grab_set()
-            self.root.wait_window(sub_win) # Wait for subscription window to close
-            if not self.root.winfo_exists():
-                return
+            self.root.wait_window(sub_win)
+            if self.root.winfo_exists():
+                self.root.quit()
+                self.root.destroy()
+            return
         elif self.remaining_trial_days_count <= 3 and self.remaining_trial_days_count > 0:
             # Pass full license_status to SubscriptionWindow
             sub_win = SubscriptionWindow(self.root, self.remaining_trial_days_count, self.license_status)
@@ -84,10 +89,30 @@ class DS_APP:
 
     # ---------------- Windows ---------------- #
 
+    def _present_window(self, window, maximize=False):
+        """Ensure a CTkToplevel window becomes visible, foregrounded, and focused after CTk initialization."""
+        def _show():
+            if window.winfo_exists():
+                window.deiconify()
+                if maximize:
+                    try:
+                        window.state('zoomed')
+                    except Exception:
+                        try:
+                            window.attributes('-zoomed', True)
+                        except Exception:
+                            pass
+                window.lift()
+                window.attributes("-topmost", True)
+                window.focus_force()
+                window.after(250, lambda: window.winfo_exists() and window.attributes("-topmost", False))
+        window.after(100, _show)
+
     def show_login_window(self):
         login_win = ctk.CTkToplevel(self.root)
         self.set_close_protocol(login_win)
         LoginWindow(login_win, self)
+        self._present_window(login_win)
 
     def logout(self):
         """Confirm and handle logout"""
@@ -122,9 +147,9 @@ class DS_APP:
         self.current_business_type = business_type # Set the app's business type
         main_win = ctk.CTkToplevel(self.root)
         main_win.protocol("WM_DELETE_WINDOW", self._on_root_close)  # Make closing this window trigger app exit
-        main_win.attributes('-zoomed', True)
         # Pass the trial status AND license status to the MainWindow
         self.main_window_instance = MainWindow(main_win, self, self.is_trial_expired_status, self.is_licensed, self.license_status) # Modified
+        self._present_window(main_win, maximize=True)
 
     def show_products_window(self, master=None):
         if master is None:
@@ -269,11 +294,12 @@ class DS_APP:
 
             # Ensure the directory exists before creating the file
             import os
-            os.makedirs(os.path.dirname(dest_path), exist_ok=True) # Use dest_path directly
+            os.makedirs(dest_path, exist_ok=True)
 
             # Connect to the temporary encrypted destination database
             dest_conn = sqlite3_cipher.connect(temp_encrypted_db_path)
-            dest_conn.execute(f"PRAGMA key = '{backup_password}';")
+            safe_password = backup_password.replace("'", "''")
+            dest_conn.execute(f"PRAGMA key = '{safe_password}';")
             dest_conn.execute("PRAGMA cipher_page_size = 4096;")
             dest_conn.execute("PRAGMA kdf_iter = 64000;")
 
@@ -346,7 +372,11 @@ class DS_APP:
             # If backup_choice is None (window closed without clicking), do nothing and don't exit.
 
     def run(self):
-        self.root.mainloop()
+        try:
+            if self.root.winfo_exists():
+                self.root.mainloop()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

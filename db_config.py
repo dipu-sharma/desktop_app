@@ -3,7 +3,23 @@ import configparser
 import os
 from typing import List, Dict, Any, Tuple, Callable
 
-DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), 'ds_app.db'))
+import sys
+
+def get_base_path():
+    """Get the correct base path for both normal and PyInstaller bundled environment"""
+    if hasattr(sys, '_MEIPASS'):
+        # When running as a bundle, store the DB in the user's AppData folder
+        # to avoid permission issues in Program Files.
+        app_data = os.getenv('APPDATA')
+        if app_data:
+            path = os.path.join(app_data, 'DS_APP')
+            if not os.path.exists(path):
+                os.makedirs(path)
+            return path
+        return os.path.dirname(sys.executable)
+    return os.path.abspath(os.path.dirname(__file__))
+
+DB_FILE = os.path.join(get_base_path(), 'ds_app.db')
 
 def get_connection():
     conn = sqlite3.connect(DB_FILE, timeout=20)
@@ -14,7 +30,13 @@ def get_connection():
 
 def get_backup_password():
     config = configparser.ConfigParser()
-    config.read('config.ini')
+    base_dir = getattr(sys, '_MEIPASS', os.path.abspath(os.path.dirname(__file__)))
+    config_path = os.path.join(base_dir, 'config.ini')
+    if not os.path.exists(config_path):
+        config_path = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'config.ini')
+    config.read(config_path)
+    if 'backup' not in config or 'password' not in config['backup']:
+        raise KeyError("Missing [backup] password in config.ini")
     return config['backup']['password']
 
 def _get_db_version(cur: sqlite3.Cursor) -> int:

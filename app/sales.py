@@ -314,7 +314,7 @@ class SalesWindow:
         self.hist_tree = CTKTreeview(card, columns=cols, column_widths={"id": 70, "date": 180, "customer": 250, "amount": 120, "actions": 120}, action_callback=self.on_history_action)
         self.hist_tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         
-        bills = fetch_all("SELECT b.id, b.bill_date, c.name, b.total_amount FROM bills b JOIN customers c ON b.customer_id = c.id ORDER BY b.id DESC LIMIT 100")
+        bills = fetch_all("SELECT b.id, b.bill_date, COALESCE(c.name, 'Walk-in Customer') AS name, b.total_amount FROM bills b LEFT JOIN customers c ON b.customer_id = c.id ORDER BY b.id DESC LIMIT 100")
         for b in bills:
             actions = [("👁️", "view"), ("✏️", "edit")]
             self.hist_tree.insert("", "end", values=(b["id"], b["bill_date"], b["name"], f"₹{b['total_amount']:,.2f}", actions))
@@ -329,7 +329,7 @@ class SalesWindow:
         dialog = ctk.CTkToplevel(self.master); dialog.title(f"Invoice #{b_id}"); center_toplevel_window(dialog, 550, 700); self.master.after(100, dialog.grab_set)
         dialog.configure(fg_color="#f8fafc")
         
-        bill = fetch_one("SELECT b.*, c.name, c.phone FROM bills b JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
+        bill = fetch_one("SELECT b.*, COALESCE(c.name, 'Walk-in Customer') AS name, c.phone FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
         items = fetch_all("SELECT bi.*, p.name FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
         
         paper = ctk.CTkFrame(dialog, fg_color="white", corner_radius=0, border_width=1, border_color="#e2e8f0")
@@ -362,7 +362,7 @@ class SalesWindow:
 
     def load_bill_for_edit(self, b_id):
         try:
-            bill = fetch_one("SELECT b.*, c.name, c.phone FROM bills b JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
+            bill = fetch_one("SELECT b.*, COALESCE(c.name, 'Walk-in Customer') AS name, c.phone FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
             items = fetch_all("SELECT bi.*, p.name FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
             self.edit_id = b_id; self.switch_tab("New Sale")
             if self.is_wholesaler:

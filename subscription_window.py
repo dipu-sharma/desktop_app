@@ -27,7 +27,13 @@ class SubscriptionWindow(ctk.CTkToplevel):
         content = ctk.CTkFrame(card, fg_color="transparent")
         content.pack(pady=20, padx=25, fill="both", expand=True)
 
-        if self.license_status and not self.license_status.is_valid:
+        has_license_error = (
+            self.license_status is not None
+            and not self.license_status.is_valid
+            and self.license_status.message != "License file not found."
+        )
+
+        if has_license_error:
             icon_text = "⚠️"
             title_text = "License Issue"
             color = Theme.DANGER

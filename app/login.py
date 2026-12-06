@@ -1,7 +1,7 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from db_config import get_connection
-from utils import center_toplevel_window  # New import
+from utils import center_toplevel_window, verify_password, is_password_hashed, hash_password  # New import
 
 
 from ui_theme import Theme
@@ -168,13 +168,19 @@ class LoginWindow:
         conn = get_connection()
         cur = conn.cursor()
         cur.execute(
-            "SELECT business_type, sub_business_type, role FROM users WHERE username = ? AND password = ?",
-            (username, password),
+            "SELECT id, password, business_type, sub_business_type, role FROM users WHERE username = ?",
+            (username,),
         )
         user_data = cur.fetchone()
-        conn.close()
 
-        if user_data:
+        if user_data and verify_password(password, user_data["password"]):
+            if not is_password_hashed(user_data["password"]):
+                cur.execute(
+                    "UPDATE users SET password = ? WHERE id = ?",
+                    (hash_password(password), user_data["id"]),
+                )
+                conn.commit()
+            conn.close()
             self.app.current_business_type = user_data["business_type"]
             self.app.current_sub_business_type = user_data["sub_business_type"]
             self.app.current_user_role = user_data["role"]
@@ -182,6 +188,7 @@ class LoginWindow:
             self.master.destroy()
             self.app.show_main_window(self.app.current_business_type)
         else:
+            conn.close()
             # Login failed
             msg_box = CTkMessagebox(
                 title="Login Failed",

@@ -1,6 +1,6 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
-from utils import fetch_all, execute_query, center_toplevel_window, fetch_one, show_auto_closing_messagebox
+from utils import fetch_all, execute_query, center_toplevel_window, fetch_one, show_auto_closing_messagebox, hash_password
 from app.custome_widget.tree_view import CTKTreeview
 
 
@@ -236,7 +236,7 @@ class UsersWindow:
                 if password:
                     execute_query(
                         "UPDATE users SET username=?, password=?, role=? WHERE id=?",
-                        (username, password, role, uid),
+                        (username, hash_password(password), role, uid),
                     )
                 else:
                     execute_query(
@@ -245,11 +245,15 @@ class UsersWindow:
                     )
                 msg = "User updated successfully."
             else:
+                if not password:
+                    return CTkMessagebox(
+                        title="Validation", message="Password is required for new users.", icon="cancel"
+                    )
                 bus_type = getattr(self.app, "current_business_type", "Retail Shop")
                 sub_bus_type = getattr(self.app, "current_sub_business_type", "Retail")
                 execute_query(
                     "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
-                    (username, password, role, bus_type, sub_bus_type),
+                    (username, hash_password(password), role, bus_type, sub_bus_type),
                 )
                 msg = "User added successfully."
             

@@ -202,8 +202,8 @@ class ProductsWindow:
             if type == "entry":
                 ents[key] = ctk.CTkEntry(frame, height=35); ents[key].pack(fill="x", pady=(0, 10))
                 if values: ents[key].insert(0, values[key] or "")
+                elif key == "id": ents[key].insert(0, self.get_next_id())
                 if key == "id": ents[key].configure(state="disabled")
-                elif not values and key == "id": ents[key].insert(0, self.get_next_id())
             elif type == "check":
                 vars[key] = ctk.BooleanVar(value=bool(values[key]) if values else False)
                 ctk.CTkCheckBox(frame, text="", variable=vars[key]).pack(anchor="w", pady=(0, 10))

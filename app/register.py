@@ -1,8 +1,9 @@
 import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from db_config import get_connection
-from utils import fetch_all, execute_query, center_toplevel_window, show_auto_closing_messagebox
+from utils import fetch_all, fetch_one, execute_query, center_toplevel_window, show_auto_closing_messagebox, hash_password
 from app.enums import BusinessType, SubBusinessType, UserRole
+from ui_theme import Theme
 import re
 
 class RegisterWindow:
@@ -13,9 +14,9 @@ class RegisterWindow:
         self.master.title("Register New User")
         center_toplevel_window(self.master, 500, 550)  # Use utility function
         self.master.resizable(False, False)
+        self.master.configure(fg_color=Theme.BG_MAIN)
 
-        ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("blue")
+        Theme.apply_style(self.master)
 
         self.setup_ui()
 
@@ -55,8 +56,10 @@ class RegisterWindow:
 
         # Role
         ctk.CTkLabel(frame, text="Role").grid(row=7, column=0, padx=40, sticky="w")
-        self.role_options = [r.value for r in UserRole]
-        self.role_var = ctk.StringVar(value=UserRole.ADMIN.value)
+        has_admin = bool(fetch_one("SELECT id FROM users WHERE role = 'admin' LIMIT 1"))
+        self.role_options = [r.value for r in UserRole if not (has_admin and r == UserRole.ADMIN)]
+        default_role = self.role_options[0] if self.role_options else UserRole.CASHIER.value
+        self.role_var = ctk.StringVar(value=default_role)
         self.role_menu = ctk.CTkOptionMenu(
             frame, values=self.role_options, variable=self.role_var
         )
@@ -182,9 +185,19 @@ class RegisterWindow:
                 )
                 return
 
+            if role == UserRole.ADMIN.value:
+                cur.execute("SELECT id FROM users WHERE role = 'admin' LIMIT 1")
+                if cur.fetchone():
+                    CTkMessagebox(
+                        title="Registration Error",
+                        message="An administrator account already exists. Please contact an admin to create admin accounts.",
+                        icon="cancel",
+                    )
+                    return
+
             execute_query(
                 "INSERT INTO users (username, password, role, business_type, sub_business_type) VALUES (?, ?, ?, ?, ?)",
-                (username, password, role, business_type, sub_business_type),
+                (username, hash_password(password), role, business_type, sub_business_type),
             )
             self.master.destroy()  # Close registration window
             self.app.show_login_window()  # Show login window again
