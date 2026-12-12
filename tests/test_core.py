@@ -215,6 +215,162 @@ class TestDSAppCore(unittest.TestCase):
         self.assertEqual(g3["net_gst_payable"], 18.0)
         self.assertEqual(g3["itc_carry_forward"], 0.0)
 
+    def test_fefo_batch_deduction_and_expiring_batches(self):
+        utils.execute_query(
+            "INSERT INTO products (id, name, product_price, product_expiry) VALUES (?, ?, ?, ?)",
+            ("P030", "BatchMed", 100.0, "2027-12-01"),
+        )
+        utils.execute_query(
+            "INSERT INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, ?, ?)",
+            ("P030", 0, 2),
+        )
+        utils.add_or_update_batch("P030", "B-DEC", "2027-12-01", 5)
+        utils.add_or_update_batch("P030", "B-FEB", "2027-02-01", 3)
+        self.assertEqual(utils.get_product_stock("P030"), 8)
+
+        # Sale of 4 should consume B-FEB (3) first, then 1 from B-DEC (FEFO)
+        utils.create_bill(None, [{"product_id": "P030", "quantity": 4, "price": 100.0}])
+        batches = {b["batch_number"]: b["quantity"] for b in utils.get_product_batches("P030")}
+        self.assertEqual(batches["B-FEB"], 0)
+        self.assertEqual(batches["B-DEC"], 4)
+        self.assertEqual(utils.get_product_stock("P030"), 4)
+
+    def test_returns_party_ledger_aging_and_gstr_json(self):
+        from datetime import datetime
+        today = datetime.now().strftime("%Y-%m-%d")
+        tax_id = utils.execute_query("INSERT INTO taxes (name, rate) VALUES (?, ?)", ("GST 10%", 10.0))
+        utils.execute_query(
+            "INSERT INTO products (id, name, product_price, tax_id, product_expiry) VALUES (?, ?, ?, ?, ?)",
+            ("P031", "ReturnMed", 100.0, tax_id, "2028-12-31"),
+        )
+        utils.execute_query(
+            "INSERT INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, ?, ?)",
+            ("P031", 10, 2),
+        )
+        cust_id = utils.execute_query("INSERT INTO customers (name, gst_number) VALUES (?, ?)", ("City Clinic", "27AAAAA0000A1Z5"))
+        sup_id = utils.execute_query("INSERT INTO suppliers (name, gst_number) VALUES (?, ?)", ("MedCorp", "27BBBBB0000B1Z5"))
+
+        pid = utils.create_purchase(sup_id, [{"product_id": "P031", "quantity": 2, "price": 50.0}])
+        bid = utils.create_bill(cust_id, [{"product_id": "P031", "quantity": 2, "price": 100.0}])
+        utils.record_payment(bid, 100.0, "Cash")
+
+        # Sales return of 1 unit (100 + 10 tax = 110)
+        utils.create_sales_return(bid, [{"product_id": "P031", "quantity": 1, "price": 100.0}], "Damaged")
+        # Purchase return of 1 unit (50 + 5 tax = 55)
+        utils.create_purchase_return(pid, [{"product_id": "P031", "quantity": 1, "price": 50.0}], "Excess")
+
+        # Stock: 10 + 2 - 2 + 1 - 1 = 10
+        self.assertEqual(utils.get_product_stock("P031"), 10)
+
+        ledger = utils.get_party_ledger("customer", cust_id)
+        # Debit 220 - Credit 100 (Pay) - Credit 110 (CN) = 10.0
+        self.assertEqual(ledger["closing_balance"], 10.0)
+
+        aging = utils.get_outstanding_aging()
+        self.assertEqual(len(aging), 1)
+        self.assertEqual(aging[0]["total_due"], 120.0)
+
+        g3 = utils.get_gstr3b_summary(today, today)
+        # Output tax: 20 - 10 (CN) = 10; Input ITC: 10 - 5 (DN) = 5; Net = 5
+        self.assertEqual(g3["output_tax"], 10.0)
+        self.assertEqual(g3["input_itc"], 5.0)
+        self.assertEqual(g3["net_gst_payable"], 5.0)
+
+        g1_json = utils.export_gstr1_json(today, today)
+        self.assertEqual(len(g1_json["b2b"]), 1)
+
+    def test_dashboard_shortcuts_crud(self):
+        defaults = utils.get_dashboard_shortcuts()
+        self.assertEqual(len(defaults), 4)
+
+        created = utils.add_dashboard_shortcut("Stock Check", "Inventory", "📋", "F9", "#10b981")
+        all_sc = utils.get_dashboard_shortcuts()
+        self.assertEqual(len(all_sc), 5)
+        self.assertTrue(any(s["id"] == created["id"] and s["target"] == "Inventory" and s["key"] == "F9" for s in all_sc))
+
+        updated = utils.update_dashboard_shortcut(created["id"], "Estimate", "Estimate Bill", "📝", "F10", "#f59e0b")
+        self.assertEqual(updated["label"], "Estimate")
+        self.assertEqual(updated["target"], "Estimate Bill")
+        self.assertEqual(updated["key"], "F10")
+
+        self.assertTrue(utils.delete_dashboard_shortcut(created["id"]))
+        self.assertEqual(len(utils.get_dashboard_shortcuts()), 4)
+        self.assertFalse(utils.delete_dashboard_shortcut("nonexistent"))
+
+    def test_wholesale_free_qty_scheme(self):
+        utils.execute_query(
+            "INSERT INTO products (id, name, product_price, product_expiry) VALUES (?, ?, ?, ?)",
+            ("P040", "WholesalePack", 100.0, "2028-12-31"),
+        )
+        utils.execute_query(
+            "INSERT INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, ?, ?)",
+            ("P040", 12, 2),
+        )
+        # 10 + 2 Free = 12 stock deducted, but billed only for 10 * 100 = 1000
+        bid = utils.create_bill(None, [{"product_id": "P040", "quantity": 10, "free_qty": 2, "price": 100.0}])
+        bill = utils.fetch_one("SELECT total_amount FROM bills WHERE id = ?", (bid,))
+        self.assertEqual(bill["total_amount"], 1000.0)
+        self.assertEqual(utils.get_product_stock("P040"), 0)
+
+    def test_firm_profile_igst_credit_limit_and_schedule_h(self):
+        from datetime import datetime
+        today = datetime.now().strftime("%Y-%m-%d")
+        utils.save_firm_profile({"firm_name": "MedHub", "gstin": "27AABCU9603R1ZM", "dl_number": "DL-123", "phone": "9999999999", "state": "MH", "address": "Mumbai"})
+        self.assertEqual(utils.get_firm_profile()["firm_name"], "MedHub")
+
+        tax_id = utils.execute_query("INSERT INTO taxes (name, rate) VALUES (?, ?)", ("GST 12%", 12.0))
+        utils.execute_query(
+            "INSERT INTO products (id, name, product_price, tax_id, salt_composition, schedule_type, prescription_required, product_expiry) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("P050", "Azithro 500", 100.0, tax_id, "Azithromycin", "H1", 1, "2028-12-31"),
+        )
+        utils.execute_query("INSERT INTO inventory (product_id, current_stock, minimum_stock) VALUES (?, ?, ?)", ("P050", 20, 2))
+
+        # Salt search should find P050
+        self.assertEqual(len(utils.search_products("Azithromycin")), 1)
+
+        # Intra-state customer (27...) -> CGST + SGST; Inter-state customer (29...) -> IGST
+        c_intra = utils.execute_query("INSERT INTO customers (name, gst_number, credit_limit) VALUES (?, ?, ?)", ("MH Store", "27XXXXX1111X1Z5", 200.0))
+        c_inter = utils.execute_query("INSERT INTO customers (name, gst_number, credit_limit) VALUES (?, ?, ?)", ("KA Store", "29YYYYY2222Y1Z5", 0.0))
+
+        b1 = utils.create_bill(c_intra, [{"product_id": "P050", "quantity": 1, "price": 100.0}])
+        b1_row = utils.fetch_one("SELECT supply_type, cgst_amount, sgst_amount, igst_amount FROM bills WHERE id = ?", (b1,))
+        self.assertEqual(b1_row["supply_type"], "INTRA")
+        self.assertEqual(b1_row["cgst_amount"], 6.0)
+        self.assertEqual(b1_row["sgst_amount"], 6.0)
+        self.assertEqual(b1_row["igst_amount"], 0.0)
+
+        b2 = utils.create_bill(c_inter, [{"product_id": "P050", "quantity": 1, "price": 100.0}])
+        b2_row = utils.fetch_one("SELECT supply_type, cgst_amount, sgst_amount, igst_amount FROM bills WHERE id = ?", (b2,))
+        self.assertEqual(b2_row["supply_type"], "INTER")
+        self.assertEqual(b2_row["igst_amount"], 12.0)
+
+        # Credit limit check: c_intra owes 112, limit is 200 -> new 100 bill exceeds
+        allowed, limit, proj = utils.check_customer_credit_limit(c_intra, 100.0)
+        self.assertFalse(allowed)
+        self.assertEqual(limit, 200.0)
+        self.assertEqual(proj, 212.0)
+
+        # Schedule H register should include both bills
+        sch = utils.get_schedule_h_register(today, today)
+        self.assertEqual(len(sch), 2)
+        self.assertEqual(sch[0]["schedule_type"], "H1")
+
+    def test_sidebar_menu_labels_custom_and_reset(self):
+        defaults = utils.get_sidebar_menu_labels(is_wholesale=True)
+        self.assertEqual(defaults["dashboard"], "🏠 Dashboard")
+        self.assertEqual(defaults["sales"], "💰 Wholesale Billing")
+
+        utils.save_sidebar_menu_labels({"dashboard": "🏠 Home", "products": "📦 Items"})
+        updated = utils.get_sidebar_menu_labels(is_wholesale=True)
+        self.assertEqual(updated["dashboard"], "🏠 Home")
+        self.assertEqual(updated["products"], "📦 Items")
+        self.assertEqual(updated["sales"], "💰 Wholesale Billing")
+
+        utils.reset_sidebar_menu_labels()
+        restored = utils.get_sidebar_menu_labels(is_wholesale=False)
+        self.assertEqual(restored["dashboard"], "🏠 Dashboard")
+        self.assertEqual(restored["sales"], "💰 Sales")
+
 
 if __name__ == "__main__":
     unittest.main()

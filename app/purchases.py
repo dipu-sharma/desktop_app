@@ -6,10 +6,11 @@ from app.enums import SubBusinessType
 import traceback
 
 class PurchasesWindow:
-    def __init__(self, master, app):
+    def __init__(self, master, app, bill_type="GST_INVOICE"):
         self.master = master
         self.app = app
         self.edit_id = None # Track if we are editing an existing purchase
+        self.bill_type = "ESTIMATE" if bill_type == "ESTIMATE" else "GST_INVOICE"
         
         is_wholesale = getattr(self.app, 'current_sub_business_type', '') == SubBusinessType.WHOLESALE.value
         self.supplier_label = "Manufacturer" if is_wholesale else "Supplier"
@@ -36,7 +37,8 @@ class PurchasesWindow:
         self.order_details_card = ctk.CTkFrame(top_grid, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
         self.order_details_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         
-        self.order_title = ctk.CTkLabel(self.order_details_card, text="📦 New Purchase Order", font=ctk.CTkFont(size=16, weight="bold"))
+        order_hdr = "📝 Estimate Purchase Order" if self.bill_type == "ESTIMATE" else "📦 New Purchase Order"
+        self.order_title = ctk.CTkLabel(self.order_details_card, text=order_hdr, font=ctk.CTkFont(size=16, weight="bold"))
         self.order_title.pack(anchor="w", padx=20, pady=(15, 10))
 
         # Supplier
@@ -59,17 +61,8 @@ class PurchasesWindow:
 
         type_row = ctk.CTkFrame(self.order_details_card, fg_color="transparent")
         type_row.pack(fill="x", padx=20, pady=(0, 15))
-        ctk.CTkLabel(type_row, text="Bill Type:", width=80, anchor="w").pack(side="left")
-        self.bill_type_var = ctk.StringVar(value="GST Invoice")
-        self.bill_type_seg = ctk.CTkSegmentedButton(
-            type_row,
-            values=["GST Invoice", "Estimate Bill"],
-            variable=self.bill_type_var,
-            command=lambda _v: self.update_total(),
-        )
-        self.bill_type_seg.pack(side="left", padx=(0, 15))
-        ctk.CTkLabel(type_row, text="Discount (₹):", anchor="w").pack(side="left", padx=(10, 5))
-        self.discount_entry = ctk.CTkEntry(type_row, width=90, height=30, justify="right")
+        ctk.CTkLabel(type_row, text="Discount (₹):", width=80, anchor="w").pack(side="left")
+        self.discount_entry = ctk.CTkEntry(type_row, width=110, height=30, justify="right")
         self.discount_entry.insert(0, "0")
         self.discount_entry.pack(side="left")
         self.discount_entry.bind("<KeyRelease>", lambda _e: self.update_total())
@@ -292,7 +285,7 @@ class PurchasesWindow:
     def update_total(self):
         subtotal = 0.0
         total_tax = 0.0
-        is_estimate = getattr(self, "bill_type_var", None) is not None and self.bill_type_var.get() == "Estimate Bill"
+        is_estimate = (self.bill_type == "ESTIMATE")
         for row in self.items_tree._data:
             try:
                 line_sub = float(row[3])
@@ -322,7 +315,7 @@ class PurchasesWindow:
         try:
             supplier_id = int(self.supplier_var.get().split(" - ")[0])
             notes = self.notes_entry.get().strip()
-            p_type = "ESTIMATE" if self.bill_type_var.get() == "Estimate Bill" else "GST_INVOICE"
+            p_type = self.bill_type
             try:
                 discount_val = max(0.0, float(self.discount_entry.get().strip() or 0))
             except Exception:

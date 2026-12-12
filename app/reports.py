@@ -4,7 +4,7 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from customtkinter import CTkFont
 from datetime import datetime, timedelta
-from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, get_profit_loss_summary, get_gstr1_report, get_gstr2_report, get_gstr3b_summary
+from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, get_profit_loss_summary, get_gstr1_report, get_gstr2_report, get_gstr3b_summary, export_gstr1_json, get_schedule_h_register
 from app.custome_widget.tree_view import CTKTreeview
 import traceback
 
@@ -34,7 +34,7 @@ class ReportsWindow:
         tab_nav.pack(fill="x", padx=25, pady=5)
         
         self.tab_btns = {}
-        for tab in ["Sales Report", "Purchase Report", "Inventory Status", "Profit & Loss", "GSTR Reports"]:
+        for tab in ["Sales Report", "Purchase Report", "Inventory Status", "Profit & Loss", "GSTR Reports", "Schedule H/H1"]:
             btn = ctk.CTkButton(
                 tab_nav, text=tab, width=150, height=38, corner_radius=10,
                 fg_color="transparent", text_color=self.text_muted, hover_color="#f1f5f9",
@@ -61,6 +61,7 @@ class ReportsWindow:
 
         ctk.CTkButton(inner_filter, text="🔄 Generate", width=100, fg_color=self.accent_color, command=self.refresh_report).pack(side="left", padx=20)
         ctk.CTkButton(inner_filter, text="📥 Export CSV", width=110, fg_color="#f8fafc", text_color=self.text_main, border_width=1, border_color=self.border_color, command=self.export_current_csv).pack(side="right")
+        ctk.CTkButton(inner_filter, text="📄 Export GSTR-1 JSON", width=145, fg_color="#eff6ff", text_color="#2563eb", border_width=1, border_color="#bfdbfe", command=self.export_gstr1_json_file).pack(side="right", padx=(0, 8))
 
         # Main Report Content
         self.content_frame = ctk.CTkFrame(self.master, fg_color="transparent")
@@ -86,6 +87,7 @@ class ReportsWindow:
         elif self.current_tab == "Purchase Report": self.load_purchase_report()
         elif self.current_tab == "Profit & Loss": self.load_profit_loss_report()
         elif self.current_tab == "GSTR Reports": self.load_gstr_report()
+        elif self.current_tab == "Schedule H/H1": self.load_schedule_h_report()
         else: self.load_inventory_report()
 
     def _create_stat_card(self, parent, title, value, color):
@@ -260,12 +262,29 @@ class ReportsWindow:
             tree.pack(fill="both", expand=True, padx=20, pady=20)
             for name, cgst, sgst, tot in [
                 ("Outward Supplies Tax (GSTR-1)", g3["output_cgst"], g3["output_sgst"], g3["output_tax"]),
+                ("Outward IGST (Inter-State)", 0.0, 0.0, g3.get("output_igst", 0.0)),
                 ("Eligible Input Tax Credit (GSTR-2)", g3["input_cgst"], g3["input_sgst"], g3["input_itc"]),
+                ("Input IGST Credit", 0.0, 0.0, g3.get("input_igst", 0.0)),
                 ("Net GST Payable", g3["net_cgst_payable"], g3["net_sgst_payable"], g3["net_gst_payable"]),
+                ("Net IGST Payable", 0.0, 0.0, g3.get("net_igst_payable", 0.0)),
                 ("Excess ITC Carried Forward", 0.0, 0.0, g3["itc_carry_forward"]),
             ]:
                 tree.insert("", "end", values=(name, format_currency(cgst), format_currency(sgst), format_currency(tot)))
             tree.refresh_view()
+
+    def load_schedule_h_report(self):
+        sd = self.start_date.get(); ed = self.end_date.get()
+        rows = get_schedule_h_register(sd, ed)
+        table_card = ctk.CTkFrame(self.content_frame, fg_color=self.card_bg, corner_radius=12, border_width=1, border_color=self.border_color)
+        table_card.pack(fill="both", expand=True, padx=25, pady=10)
+        tree = CTKTreeview(table_card, columns=("invoice", "date", "patient", "phone", "product", "batch", "schedule", "qty"), height=16)
+        tree.pack(fill="both", expand=True, padx=20, pady=20)
+        for r in rows:
+            tree.insert("", "end", values=(
+                r["invoice_number"], r["bill_date"], r["customer_name"], r["customer_phone"],
+                r["product_name"], r["batch_number"], r["schedule_type"], r["quantity"]
+            ))
+        tree.refresh_view()
 
     def export_current_csv(self):
         path = tkinter.filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
@@ -309,3 +328,14 @@ class ReportsWindow:
                 for r in fetch_all("SELECT p.id, p.name, i.current_stock, (i.current_stock * p.product_price) as val FROM products p JOIN inventory i ON p.id = i.product_id ORDER BY i.current_stock ASC"):
                     w.writerow([r["id"], r["name"], r["current_stock"], r["val"]])
         CTkMessagebox(master=self.master, title="Exported", message=f"Report saved to {path}")
+
+    def export_gstr1_json_file(self):
+        import json
+        path = tkinter.filedialog.asksaveasfilename(defaultextension=".json", initialfile="GSTR1.json", filetypes=[("JSON", "*.json")])
+        if not path:
+            return
+        sd = self.start_date.get(); ed = self.end_date.get()
+        payload = export_gstr1_json(sd, ed)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        CTkMessagebox(master=self.master, title="GSTR-1 JSON", message=f"GSTR-1 JSON exported to {path}")

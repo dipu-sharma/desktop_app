@@ -83,13 +83,9 @@ class CTKTreeview(ctk.CTkFrame):
 
     def _draw_row(self, row_index, full_values):
         base_bg = "#ffffff" if row_index % 2 == 0 else "#f8fafc"
-        row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color=base_bg, corner_radius=6, height=48)
+        row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color=base_bg, corner_radius=6, height=44)
         row_frame.pack(fill="x", pady=1)
         self.setup_grid(row_frame)
-        
-        # Add a thin separator at the bottom of each row
-        sep = ctk.CTkFrame(self.scrollable_frame, height=1, fg_color="#f1f5f9")
-        sep.pack(fill="x", padx=8)
 
         row_widgets = []
         val_map = dict(zip(self.all_columns, full_values))
@@ -146,12 +142,15 @@ class CTKTreeview(ctk.CTkFrame):
         for child in self.scrollable_frame.winfo_children():
             child.destroy()
         self._widgets.clear()
-        
-        for w in self._heading_widgets:
-            w.destroy()
-        self._heading_widgets.clear()
-        
-        self._create_headings()
+
+        cols_key = tuple(self.visible_columns)
+        if getattr(self, "_last_cols_key", None) != cols_key:
+            for w in self._heading_widgets:
+                w.destroy()
+            self._heading_widgets.clear()
+            self._create_headings()
+            self._last_cols_key = cols_key
+
         for i, values in enumerate(self._data):
             self._draw_row(i, values)
         self._selected_row_index = -1

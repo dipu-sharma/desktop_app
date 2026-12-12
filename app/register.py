@@ -11,8 +11,8 @@ class RegisterWindow:
     def __init__(self, master, app):
         self.master = master
         self.app = app
-        self.master.title("Register New User")
-        center_toplevel_window(self.master, 480, 680)  # Use utility function
+        self.master.title("DS_APP - Create Account")
+        center_toplevel_window(self.master, 880, 620)  # Use utility function
         self.master.resizable(False, False)
         self.master.protocol("WM_DELETE_WINDOW", self.back_to_login)
         self.master.configure(fg_color=Theme.BG_MAIN)
@@ -22,89 +22,168 @@ class RegisterWindow:
         self.setup_ui()
 
     def setup_ui(self):
-        frame = ctk.CTkFrame(self.master, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
-        frame.pack(fill="both", expand=True, padx=30, pady=25)
-
-        frame.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(frame, text="Register", font=Theme.get_font(size=24, weight="bold"), text_color=Theme.ACCENT).grid(
-            row=0, column=0, pady=(20, 10)
+        outer = ctk.CTkFrame(
+            self.master,
+            fg_color=Theme.BG_CARD,
+            corner_radius=20,
+            border_width=1,
+            border_color=Theme.BORDER,
         )
+        outer.pack(fill="both", expand=True, padx=24, pady=24)
+        outer.grid_columnconfigure(0, weight=0)
+        outer.grid_columnconfigure(1, weight=1)
+        outer.grid_rowconfigure(0, weight=1)
+
+        # Left Branded Panel
+        left = ctk.CTkFrame(outer, fg_color=Theme.SIDEBAR_BG, corner_radius=16, width=320)
+        left.grid(row=0, column=0, sticky="nsew", padx=(12, 0), pady=12)
+        left.pack_propagate(False)
+
+        left_inner = ctk.CTkFrame(left, fg_color="transparent")
+        left_inner.pack(fill="both", expand=True, padx=26, pady=26)
+
+        ctk.CTkLabel(
+            left_inner,
+            text="WORKSPACE SETUP",
+            fg_color="#1e293b",
+            text_color="#60a5fa",
+            corner_radius=6,
+            padx=10,
+            pady=3,
+            font=Theme.get_font(size=10, weight="bold"),
+        ).pack(anchor="w", pady=(0, 12))
+
+        ctk.CTkLabel(
+            left_inner,
+            text="Create Account",
+            font=Theme.get_font(size=28, weight="bold"),
+            text_color="white",
+        ).pack(anchor="w")
+
+        ctk.CTkLabel(
+            left_inner,
+            text="Launch your store or wholesale desk in seconds.",
+            font=Theme.get_font(size=12),
+            text_color="#94a3b8",
+            wraplength=260,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 22))
+
+        modes = [
+            ("🏪", "Retail Mode", "Pharma, Grocery, Bakery & Retail Shops"),
+            ("🚛", "Wholesale Mode", "Buyer/Seller Ledgers, FEFO & Schemes"),
+            ("🛡️", "Role Control", "Admin, Pharmacist & Cashier profiles"),
+        ]
+        for icon, title, desc in modes:
+            box = ctk.CTkFrame(left_inner, fg_color="#1e293b", corner_radius=10)
+            box.pack(fill="x", pady=6)
+            ctk.CTkLabel(box, text=f"{icon}  {title}", text_color="white", font=Theme.get_font(size=12, weight="bold"), anchor="w").pack(fill="x", padx=12, pady=(8, 0))
+            ctk.CTkLabel(box, text=desc, text_color="#94a3b8", font=Theme.get_font(size=11), anchor="w").pack(fill="x", padx=12, pady=(1, 8))
+
+        ctk.CTkLabel(
+            left_inner,
+            text="● AES-256 / SQLCipher Secured",
+            text_color=Theme.SUCCESS,
+            font=Theme.get_font(size=11, weight="bold"),
+        ).pack(side="bottom", anchor="w", pady=(10, 0))
+
+        # Right Form Panel
+        right = ctk.CTkFrame(outer, fg_color="transparent")
+        right.grid(row=0, column=1, sticky="nsew", padx=32, pady=24)
+
+        ctk.CTkLabel(right, text="Get started", font=Theme.get_font(size=22, weight="bold"), text_color=Theme.TEXT_MAIN).pack(anchor="w")
+        ctk.CTkLabel(right, text="Fill in your account and business details below.", font=Theme.get_font(size=12), text_color=Theme.TEXT_MUTED).pack(anchor="w", pady=(0, 16))
 
         # Email (as Username)
-        ctk.CTkLabel(frame, text="Email Address").grid(row=1, column=0, padx=40, sticky="w")
+        ctk.CTkLabel(right, text="Email Address", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).pack(anchor="w", pady=(0, 4))
         self.username_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter your email ID", width=300
+            right, placeholder_text="name@company.com", height=38, corner_radius=10,
+            border_width=1, border_color=Theme.BORDER, fg_color=Theme.INPUT_BG
         )
-        self.username_entry.grid(row=2, column=0, padx=40, pady=(0, 10))
+        self.username_entry.pack(fill="x", pady=(0, 12))
 
-        # Password
-        ctk.CTkLabel(frame, text="Password").grid(row=3, column=0, padx=40, sticky="w")
+        # Password + Confirm Password (2 columns)
+        pw_row = ctk.CTkFrame(right, fg_color="transparent")
+        pw_row.pack(fill="x", pady=(0, 12))
+        pw_row.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkLabel(pw_row, text="Password", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ctk.CTkLabel(pw_row, text="Confirm Password", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=1, sticky="w", padx=(10, 0), pady=(0, 4))
         self.password_entry = ctk.CTkEntry(
-            frame, placeholder_text="Enter password", show="•", width=300
+            pw_row, placeholder_text="••••••••", show="•", height=38, corner_radius=10,
+            border_width=1, border_color=Theme.BORDER, fg_color=Theme.INPUT_BG
         )
-        self.password_entry.grid(row=4, column=0, padx=40, pady=(0, 10))
-
-        # Confirm Password
-        ctk.CTkLabel(frame, text="Confirm Password").grid(
-            row=5, column=0, padx=40, sticky="w"
-        )
+        self.password_entry.grid(row=1, column=0, sticky="ew", padx=(0, 6))
         self.confirm_password_entry = ctk.CTkEntry(
-            frame, placeholder_text="Confirm password", show="•", width=300
+            pw_row, placeholder_text="••••••••", show="•", height=38, corner_radius=10,
+            border_width=1, border_color=Theme.BORDER, fg_color=Theme.INPUT_BG
         )
-        self.confirm_password_entry.grid(row=6, column=0, padx=40, pady=(0, 10))
+        self.confirm_password_entry.grid(row=1, column=1, sticky="ew", padx=(6, 0))
 
-        # Role
-        ctk.CTkLabel(frame, text="Role").grid(row=7, column=0, padx=40, sticky="w")
+        # Role + Sub Business Type (2 columns)
+        meta_row = ctk.CTkFrame(right, fg_color="transparent")
+        meta_row.pack(fill="x", pady=(0, 12))
+        meta_row.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkLabel(meta_row, text="Role", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ctk.CTkLabel(meta_row, text="Sub Business Type", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=1, sticky="w", padx=(10, 0), pady=(0, 4))
+
         has_admin = bool(fetch_one("SELECT id FROM users WHERE role = 'admin' LIMIT 1"))
         self.role_options = [r.value for r in UserRole if not (has_admin and r == UserRole.ADMIN)]
         default_role = self.role_options[0] if self.role_options else UserRole.CASHIER.value
         self.role_var = ctk.StringVar(value=default_role)
-        self.role_menu = ctk.CTkOptionMenu(
-            frame, values=self.role_options, variable=self.role_var
+        self.role_menu = ctk.CTkOptionMenu(meta_row, values=self.role_options, variable=self.role_var, height=38, corner_radius=10)
+        self.role_menu.grid(row=1, column=0, sticky="ew", padx=(0, 6))
+
+        self.sub_business_type_options = [SubBusinessType.RETAIL.value, SubBusinessType.WHOLESALE.value]
+        self.sub_business_type_var = ctk.StringVar(value=SubBusinessType.RETAIL.value)
+        self.sub_business_type_menu = ctk.CTkOptionMenu(
+            meta_row,
+            values=self.sub_business_type_options,
+            variable=self.sub_business_type_var,
+            command=self._on_sub_type_change,
+            height=38,
+            corner_radius=10,
         )
-        self.role_menu.grid(row=8, column=0, padx=40, pady=(0, 10), sticky="ew")
+        self.sub_business_type_menu.grid(row=1, column=1, sticky="ew", padx=(6, 0))
 
         # Business Type
-        ctk.CTkLabel(frame, text="Business Type").grid(
-            row=9, column=0, padx=40, sticky="w"
-        )
+        ctk.CTkLabel(right, text="Business Type", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).pack(anchor="w", pady=(0, 4))
         self.business_type_options = self._get_business_type_options()
         self.business_type_var = ctk.StringVar(
             value=BusinessType.PHARMA.value if BusinessType.PHARMA.value in self.business_type_options else (self.business_type_options[0] if self.business_type_options else "")
         )
         self.business_type_menu = ctk.CTkOptionMenu(
-            frame, values=self.business_type_options, variable=self.business_type_var
+            right, values=self.business_type_options, variable=self.business_type_var, height=38, corner_radius=10
         )
-        self.business_type_menu.grid(
-            row=10, column=0, padx=40, pady=(0, 10), sticky="ew"
-        )
-
-        # Sub Business Type
-        ctk.CTkLabel(frame, text="Sub Business Type").grid(
-            row=11, column=0, padx=40, sticky="w"
-        )
-        self.sub_business_type_options = [SubBusinessType.RETAIL.value, SubBusinessType.WHOLESALE.value]
-        self.sub_business_type_var = ctk.StringVar(value=SubBusinessType.RETAIL.value)
-        self.sub_business_type_menu = ctk.CTkOptionMenu(
-            frame,
-            values=self.sub_business_type_options,
-            variable=self.sub_business_type_var,
-            command=self._on_sub_type_change
-        )
-        self.sub_business_type_menu.grid(
-            row=12, column=0, padx=40, pady=(0, 20), sticky="ew"
-        )
+        self.business_type_menu.pack(fill="x", pady=(0, 22))
 
         # Register button
         ctk.CTkButton(
-            frame, text="Register", command=self.register_user, width=300
-        ).grid(row=13, column=0, padx=40, pady=(0, 10))
+            right,
+            text="Create Account  →",
+            command=self.register_user,
+            height=42,
+            corner_radius=10,
+            fg_color=Theme.ACCENT,
+            hover_color=Theme.ACCENT_HOVER,
+            font=Theme.get_font(size=14, weight="bold"),
+        ).pack(fill="x", pady=(0, 10))
 
         # Back to Login
         ctk.CTkButton(
-            frame, text="Back to Login", command=self.back_to_login, fg_color="gray"
-        ).grid(row=14, column=0, padx=40, pady=(0, 20))
+            right,
+            text="← Back to Login",
+            command=self.back_to_login,
+            height=38,
+            corner_radius=10,
+            fg_color=Theme.INPUT_BG,
+            text_color=Theme.TEXT_MAIN,
+            hover_color=Theme.BORDER,
+            border_width=1,
+            border_color=Theme.BORDER,
+            font=Theme.get_font(size=13, weight="bold"),
+        ).pack(fill="x")
 
     def back_to_login(self):
         self.master.destroy()

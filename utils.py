@@ -28,6 +28,7 @@ from services.billing_service import (  # noqa: F401
     get_draft_details,
     delete_draft,
     get_recent_transactions,
+    check_customer_credit_limit,
 )
 from services.inventory_service import (  # noqa: F401
     create_purchase,
@@ -40,6 +41,9 @@ from services.inventory_service import (  # noqa: F401
     adjust_stock,
     get_stock_movements,
     get_stock_alerts,
+    add_or_update_batch,
+    get_product_batches,
+    get_expiring_batches,
 )
 from services.erp_service import (  # noqa: F401
     get_dashboard_stats,
@@ -50,6 +54,23 @@ from services.erp_service import (  # noqa: F401
     get_gstr1_report,
     get_gstr2_report,
     get_gstr3b_summary,
+    export_gstr1_json,
+    create_sales_return,
+    create_purchase_return,
+    get_returns,
+    get_party_ledger,
+    get_outstanding_aging,
+    get_dashboard_shortcuts,
+    save_dashboard_shortcuts,
+    add_dashboard_shortcut,
+    update_dashboard_shortcut,
+    delete_dashboard_shortcut,
+    get_firm_profile,
+    save_firm_profile,
+    get_sidebar_menu_labels,
+    save_sidebar_menu_labels,
+    reset_sidebar_menu_labels,
+    get_schedule_h_register,
 )
 from services.ui_helpers import (  # noqa: F401
     format_currency,

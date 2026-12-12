@@ -41,6 +41,8 @@ class SettingsWindow:
             ("👤 Users", self.show_users),
             ("📑 Taxes", self.show_taxes),
             ("📏 Units", self.show_units),
+            ("🏢 Firm Profile", self.show_firm_profile),
+            ("📋 Sidebar Menu", self.show_sidebar_menu),
         ]
 
         for text, cmd in sub_menus:
@@ -99,3 +101,114 @@ class SettingsWindow:
         from app.units import UnitWindow
         proxy = SubFrameProxy(self.sub_content_frame)
         UnitWindow(proxy, self.app)
+
+    def show_firm_profile(self):
+        self._clear_content("🏢 Firm Profile")
+        from utils import get_firm_profile, save_firm_profile, show_auto_closing_messagebox
+        profile = get_firm_profile()
+
+        card = ctk.CTkFrame(self.sub_content_frame, fg_color="#ffffff", corner_radius=12, border_width=1, border_color="#e2e8f0")
+        card.pack(fill="both", expand=True, padx=20, pady=15)
+
+        ctk.CTkLabel(card, text="🏢 Firm / Business Profile (Printed on GST Invoices)", font=ctk.CTkFont(size=17, weight="bold"), text_color="#0f172a").pack(anchor="w", padx=25, pady=(20, 4))
+        ctk.CTkLabel(card, text="First 2 digits of GSTIN determine your State Code for CGST/SGST vs. IGST.", font=ctk.CTkFont(size=12), text_color="#64748b").pack(anchor="w", padx=25, pady=(0, 15))
+
+        form = ctk.CTkFrame(card, fg_color="transparent")
+        form.pack(fill="x", padx=25)
+        form.grid_columnconfigure((0, 1), weight=1)
+
+        fields = [
+            ("firm_name", "Firm / Shop Name", 0, 0),
+            ("gstin", "GSTIN (e.g. 27AABCU9603R1ZM)", 0, 1),
+            ("dl_number", "Drug License (DL No)", 1, 0),
+            ("phone", "Phone Number", 1, 1),
+            ("state", "State", 2, 0),
+            ("address", "Full Address", 2, 1),
+        ]
+        entries = {}
+        for key, lbl, r, c in fields:
+            box = ctk.CTkFrame(form, fg_color="transparent")
+            box.grid(row=r, column=c, sticky="ew", padx=(0 if c == 0 else 12, 0), pady=8)
+            ctk.CTkLabel(box, text=lbl, font=ctk.CTkFont(size=12, weight="bold"), text_color="#475569").pack(anchor="w")
+            ent = ctk.CTkEntry(box, height=36)
+            ent.insert(0, profile.get(key, ""))
+            ent.pack(fill="x", pady=(4, 0))
+            entries[key] = ent
+
+        def save():
+            save_firm_profile({k: e.get().strip() for k, e in entries.items()})
+            show_auto_closing_messagebox(master=self.master, title="Saved", message="Firm profile updated.")
+
+        ctk.CTkButton(card, text="💾 Save Firm Profile", height=42, width=200, fg_color="#3b82f6", font=ctk.CTkFont(weight="bold"), command=save).pack(anchor="w", padx=25, pady=22)
+
+    def show_sidebar_menu(self):
+        self._clear_content("📋 Sidebar Menu")
+        from utils import (
+            get_sidebar_menu_labels,
+            save_sidebar_menu_labels,
+            reset_sidebar_menu_labels,
+            show_auto_closing_messagebox,
+        )
+
+        is_wholesale = getattr(self.app, "current_sub_business_type", "") == "Wholesale"
+        labels = get_sidebar_menu_labels(is_wholesale)
+
+        card = ctk.CTkScrollableFrame(self.sub_content_frame, fg_color="#ffffff", corner_radius=12, border_width=1, border_color="#e2e8f0")
+        card.pack(fill="both", expand=True, padx=20, pady=15)
+
+        ctk.CTkLabel(card, text="📋 Customize Sidebar Menu Text", font=ctk.CTkFont(size=17, weight="bold"), text_color="#0f172a").pack(anchor="w", padx=25, pady=(20, 4))
+        ctk.CTkLabel(card, text="Rename any sidebar navigation item below. Changes apply immediately to the left sidebar.", font=ctk.CTkFont(size=12), text_color="#64748b").pack(anchor="w", padx=25, pady=(0, 15))
+
+        form = ctk.CTkFrame(card, fg_color="transparent")
+        form.pack(fill="x", padx=25)
+        form.grid_columnconfigure((0, 1), weight=1)
+
+        field_specs = [
+            ("dashboard", "Dashboard"),
+            ("products", "Products"),
+            ("sales", "Wholesale Billing / Sales"),
+            ("inventory", "Inventory"),
+            ("reports", "Reports"),
+            ("expenses", "Expenses"),
+            ("ledger_returns", "Ledger & Returns"),
+            ("customers", "Customers / Buyers"),
+            ("suppliers", "Suppliers / Sellers"),
+            ("purchases", "Purchases"),
+            ("payments", "Payments"),
+            ("settings", "Settings"),
+        ]
+
+        entries = {}
+        for idx, (key, hint) in enumerate(field_specs):
+            r, c = divmod(idx, 2)
+            box = ctk.CTkFrame(form, fg_color="transparent")
+            box.grid(row=r, column=c, sticky="ew", padx=(0 if c == 0 else 12, 0), pady=6)
+            ctk.CTkLabel(box, text=hint, font=ctk.CTkFont(size=12, weight="bold"), text_color="#475569").pack(anchor="w")
+            ent = ctk.CTkEntry(box, height=34)
+            ent.insert(0, labels.get(key, ""))
+            ent.pack(fill="x", pady=(3, 0))
+            entries[key] = ent
+
+        def _refresh_live_sidebar():
+            main_win = getattr(self.app, "main_window_instance", None)
+            if main_win is not None and hasattr(main_win, "refresh_sidebar_labels"):
+                main_win.refresh_sidebar_labels()
+
+        def save():
+            save_sidebar_menu_labels({k: e.get().strip() for k, e in entries.items()})
+            _refresh_live_sidebar()
+            show_auto_closing_messagebox(master=self.master, title="Saved", message="Sidebar menu labels updated.")
+
+        def reset_defaults():
+            reset_sidebar_menu_labels()
+            fresh = get_sidebar_menu_labels(is_wholesale)
+            for k, ent in entries.items():
+                ent.delete(0, "end")
+                ent.insert(0, fresh.get(k, ""))
+            _refresh_live_sidebar()
+            show_auto_closing_messagebox(master=self.master, title="Reset", message="Sidebar menu labels restored to defaults.")
+
+        btn_row = ctk.CTkFrame(card, fg_color="transparent")
+        btn_row.pack(anchor="w", padx=25, pady=20)
+        ctk.CTkButton(btn_row, text="💾 Save Sidebar Menu", height=40, width=190, fg_color="#3b82f6", font=ctk.CTkFont(weight="bold"), command=save).pack(side="left", padx=(0, 10))
+        ctk.CTkButton(btn_row, text="↺ Reset to Defaults", height=40, width=170, fg_color="#e2e8f0", text_color="#1e293b", hover_color="#cbd5e1", font=ctk.CTkFont(weight="bold"), command=reset_defaults).pack(side="left")

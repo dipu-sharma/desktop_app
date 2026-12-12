@@ -177,13 +177,13 @@ class DS_APP:
         else:
             ProductsWindow(master, self)
 
-    def show_sales_window(self, master=None):
+    def show_sales_window(self, master=None, bill_type="GST_INVOICE"):
         if master is None:
             sales_win = ctk.CTkToplevel(self.root)
             self.set_close_protocol(sales_win)
-            SalesWindow(sales_win, self)
+            SalesWindow(sales_win, self, bill_type=bill_type)
         else:
-            SalesWindow(master, self)
+            SalesWindow(master, self, bill_type=bill_type)
 
     def show_inventory_window(self, master=None):
         if master is None:
@@ -210,6 +210,15 @@ class DS_APP:
         else:
             ExpensesWindow(master, self)
 
+    def show_ledger_returns_window(self, master=None):
+        from app.ledger_returns import LedgerReturnsWindow
+        if master is None:
+            lr_win = ctk.CTkToplevel(self.root)
+            self.set_close_protocol(lr_win)
+            LedgerReturnsWindow(lr_win, self)
+        else:
+            LedgerReturnsWindow(master, self)
+
     def show_settings_window(self, master=None):
         if master is None:
             settings_win = ctk.CTkToplevel(self.root)
@@ -234,13 +243,13 @@ class DS_APP:
         else:
             SuppliersWindow(master, self)
 
-    def show_purchases_window(self, master=None):
+    def show_purchases_window(self, master=None, bill_type="GST_INVOICE"):
         if master is None:
             purchases_win = ctk.CTkToplevel(self.root)
             self.set_close_protocol(purchases_win)
-            PurchasesWindow(purchases_win, self)
+            PurchasesWindow(purchases_win, self, bill_type=bill_type)
         else:
-            PurchasesWindow(master, self)
+            PurchasesWindow(master, self, bill_type=bill_type)
 
     def show_prescriptions_window(self, master=None):
         if master is None:

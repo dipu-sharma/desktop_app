@@ -537,6 +537,92 @@ def migration_v14_gst_and_estimate_bills(cur: sqlite3.Cursor):
             cur.execute(f"ALTER TABLE purchase_items ADD COLUMN {col_def[0]} {col_def[1]};")
 
 
+def migration_v15_marg_erp_batches_and_returns(cur: sqlite3.Cursor):
+    """Adds product_batches (FEFO) and returns/return_items (Credit & Debit Notes) tables."""
+    print("Applying migration v15: Adding Marg ERP batches and returns tables...")
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS product_batches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id TEXT NOT NULL,
+        batch_number TEXT NOT NULL,
+        expiry_date TEXT,
+        mrp REAL NOT NULL DEFAULT 0,
+        purchase_rate REAL NOT NULL DEFAULT 0,
+        sale_rate REAL NOT NULL DEFAULT 0,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        UNIQUE(product_id, batch_number),
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )
+    """)
+
+    for tbl in ("bill_items", "purchase_items"):
+        cur.execute(f"PRAGMA table_info({tbl});")
+        cols = {col[1] for col in cur.fetchall()}
+        if "batch_number" not in cols:
+            cur.execute(f"ALTER TABLE {tbl} ADD COLUMN batch_number TEXT;")
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS returns (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        return_type TEXT NOT NULL CHECK(return_type IN ('SALES_RETURN', 'PURCHASE_RETURN')),
+        reference_id INTEGER NOT NULL,
+        party_id INTEGER,
+        return_number TEXT,
+        subtotal_amount REAL NOT NULL DEFAULT 0,
+        tax_amount REAL NOT NULL DEFAULT 0,
+        total_amount REAL NOT NULL DEFAULT 0,
+        reason TEXT,
+        return_date TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+    )
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS return_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        return_id INTEGER NOT NULL,
+        product_id TEXT NOT NULL,
+        batch_number TEXT,
+        quantity INTEGER NOT NULL,
+        price REAL NOT NULL,
+        tax_rate REAL NOT NULL DEFAULT 0,
+        tax_amount REAL NOT NULL DEFAULT 0,
+        FOREIGN KEY (return_id) REFERENCES returns(id) ON DELETE CASCADE,
+        FOREIGN KEY (product_id) REFERENCES products(id)
+    )
+    """)
+
+
+def migration_v16_marg_igst_schedule_credit(cur: sqlite3.Cursor):
+    """Adds IGST/CGST/SGST supply columns, customer credit_limit, and product salt/schedule_type."""
+    print("Applying migration v16: Adding IGST/CGST/SGST, credit_limit, salt_composition, schedule_type...")
+    for tbl in ("bills", "purchases"):
+        cur.execute(f"PRAGMA table_info({tbl});")
+        cols = {col[1] for col in cur.fetchall()}
+        for col_def in [
+            ("supply_type", "TEXT NOT NULL DEFAULT 'INTRA'"),
+            ("cgst_amount", "REAL NOT NULL DEFAULT 0"),
+            ("sgst_amount", "REAL NOT NULL DEFAULT 0"),
+            ("igst_amount", "REAL NOT NULL DEFAULT 0"),
+        ]:
+            if col_def[0] not in cols:
+                cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col_def[0]} {col_def[1]};")
+
+    cur.execute("PRAGMA table_info(customers);")
+    cust_cols = {col[1] for col in cur.fetchall()}
+    if "credit_limit" not in cust_cols:
+        cur.execute("ALTER TABLE customers ADD COLUMN credit_limit REAL NOT NULL DEFAULT 0;")
+
+    cur.execute("PRAGMA table_info(products);")
+    prod_cols = {col[1] for col in cur.fetchall()}
+    for col_def in [
+        ("salt_composition", "TEXT"),
+        ("schedule_type", "TEXT NOT NULL DEFAULT 'Normal'"),
+    ]:
+        if col_def[0] not in prod_cols:
+            cur.execute(f"ALTER TABLE products ADD COLUMN {col_def[0]} {col_def[1]};")
+
+
 # Define migration steps in order
 _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (1, migration_v1_initial_schema),
@@ -549,6 +635,8 @@ _migrations: List[Tuple[int, Callable[[sqlite3.Cursor], None]]] = [
     (12, migration_v12_add_bill_drafts_table),
     (13, migration_v13_erp_billing_inventory),
     (14, migration_v14_gst_and_estimate_bills),
+    (15, migration_v15_marg_erp_batches_and_returns),
+    (16, migration_v16_marg_igst_schedule_credit),
 ]
 
 def _migrate_plaintext_db_if_needed():

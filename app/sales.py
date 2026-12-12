@@ -2,7 +2,7 @@ import customtkinter as ctk
 from CTkMessagebox import CTkMessagebox
 from customtkinter import CTkFont
 from datetime import datetime, timedelta
-from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, execute_query, create_bill, update_bill, record_payment, show_auto_closing_messagebox, get_bill_balance, save_draft, get_all_drafts, get_draft_details, delete_draft
+from utils import fetch_all, fetch_one, center_toplevel_window, format_currency, execute_query, create_bill, update_bill, record_payment, show_auto_closing_messagebox, get_bill_balance, save_draft, get_all_drafts, get_draft_details, delete_draft, get_party_ledger, get_product_batches, get_product_stock, get_firm_profile, check_customer_credit_limit
 from app.custome_widget.tree_view import CTKTreeview
 from app.enums import SubBusinessType, PaymentMethod
 import traceback
@@ -10,11 +10,12 @@ import traceback
 from ui_theme import Theme
 
 class SalesWindow:
-    def __init__(self, master, app):
+    def __init__(self, master, app, bill_type="GST_INVOICE"):
         self.master = master
         self.app = app
         self.edit_id = None
         self.active_draft_id = None
+        self.bill_type = "ESTIMATE" if bill_type == "ESTIMATE" else "GST_INVOICE"
         
         # Check if wholesale from either sub_type or main business type
         sub_type = getattr(self.app, 'current_sub_business_type', '')
@@ -22,7 +23,10 @@ class SalesWindow:
         self.is_wholesaler = (sub_type == SubBusinessType.WHOLESALE.value or SubBusinessType.WHOLESALE.value in main_type)
         
         self.client_label = "Retailer" if self.is_wholesaler else "Customer"
-        self.billing_type_text = "Wholesale Billing" if self.is_wholesaler else "Retail Billing"
+        if self.bill_type == "ESTIMATE":
+            self.billing_type_text = "Estimate Bill"
+        else:
+            self.billing_type_text = "Wholesale Billing" if self.is_wholesaler else "Retail Billing"
         
         self.setup_ui()
 
@@ -76,117 +80,182 @@ class SalesWindow:
         else: self.setup_history()
 
     def setup_new_sale(self):
-        self.content_frame.grid_columnconfigure(0, weight=3); self.content_frame.grid_columnconfigure(1, weight=2); self.content_frame.grid_rowconfigure(0, weight=1)
-        
-        cart_card = ctk.CTkFrame(self.content_frame, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
-        cart_card.grid(row=0, column=0, sticky="nsew", padx=(35, 12), pady=15)
-        
-        cart_header = ctk.CTkFrame(cart_card, fg_color="transparent")
-        cart_header.pack(fill="x", padx=25, pady=20)
-        ctk.CTkLabel(cart_header, text="🛒 Items in Cart", font=Theme.get_font(size=16, weight="bold")).pack(side="left")
-        
-        ctk.CTkButton(cart_header, text="➕ Add", width=90, height=36, fg_color=Theme.ACCENT, command=self.add_product_dialog, font=Theme.get_font(weight="bold")).pack(side="right")
-        ctk.CTkButton(cart_header, text="✏️ Edit", width=90, height=36, fg_color="#f8fafc", text_color=Theme.TEXT_MAIN, border_width=1, border_color=Theme.BORDER, command=self.edit_item_dialog, font=Theme.get_font(weight="bold")).pack(side="right", padx=8)
-        ctk.CTkButton(cart_header, text="🗑️", width=45, height=36, fg_color="#fff1f2", text_color=Theme.DANGER, command=self.remove_item).pack(side="right", padx=5)
+        self.content_frame.grid_columnconfigure(0, weight=1)
+        self.content_frame.grid_rowconfigure(0, weight=0)
+        self.content_frame.grid_rowconfigure(1, weight=1)
+        self.content_frame.grid_rowconfigure(2, weight=0)
 
-        self.cart_tree = CTKTreeview(cart_card, columns=("product", "qty", "price", "total", "pid"), column_widths={"product": 300, "qty": 100, "price": 120, "total": 140, "pid": 0}, height=15)
-        self.cart_tree.set_visible_columns(["product", "qty", "price", "total"])
-        self.cart_tree.pack(fill="both", expand=True, padx=25, pady=(0, 25))
-        self.cart_tree.action_callback = None # No actions in cart tree, use buttons above
+        # 1. TOP MARG ERP PARTY & INVOICE HEADER STRIP
+        party_bar = ctk.CTkFrame(self.content_frame, fg_color=Theme.BG_CARD, corner_radius=12, border_width=1, border_color=Theme.BORDER)
+        party_bar.grid(row=0, column=0, sticky="ew", padx=30, pady=(10, 8))
 
-        right_panel = ctk.CTkFrame(self.content_frame, fg_color="transparent")
-        right_panel.grid(row=0, column=1, sticky="nsew", padx=(12, 35), pady=15)
+        party_top = ctk.CTkFrame(party_bar, fg_color="transparent")
+        party_top.pack(fill="x", padx=18, pady=12)
 
-        client_card = ctk.CTkFrame(right_panel, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
-        client_card.pack(fill="x", pady=(0, 15))
-        ctk.CTkLabel(client_card, text=f"👤 {self.client_label} Details", font=Theme.get_font(weight="bold")).pack(anchor="w", padx=25, pady=(20, 15))
-        
+        ctk.CTkLabel(party_top, text=f"👤 {self.client_label}:", font=Theme.get_font(size=13, weight="bold"), text_color=Theme.TEXT_MAIN).pack(side="left", padx=(0, 8))
+
         if self.is_wholesaler:
             customers = fetch_all("SELECT id, name FROM customers ORDER BY name ASC")
             options = [f"{c['id']} - {c['name']}" for c in customers]
-            self.ledger_cb = ctk.CTkComboBox(client_card, values=options, height=45, width=320, corner_radius=10)
+            self.ledger_cb = ctk.CTkComboBox(party_top, values=options, height=34, width=260, corner_radius=8, command=lambda _v: self._update_buyer_snapshot())
             self.ledger_cb.set("Select Ledger (Buyer)")
-            self.ledger_cb.pack(fill="x", padx=25, pady=(5, 25))
-            self.client_name = self.ledger_cb 
+            self.ledger_cb.pack(side="left", padx=(0, 12))
+            self.client_name = self.ledger_cb
+            self.buyer_info_lbl = ctk.CTkLabel(
+                party_top,
+                text="GSTIN: -  |  DL: -  |  Due: ₹0.00",
+                text_color=Theme.TEXT_MUTED,
+                fg_color="#f8fafc",
+                corner_radius=6,
+                padx=10,
+                pady=5,
+                font=Theme.get_font(size=11, weight="bold"),
+            )
+            self.buyer_info_lbl.pack(side="left", padx=(0, 12))
         else:
-            self.client_name = ctk.CTkEntry(client_card, placeholder_text="Customer Name", height=45, corner_radius=10); self.client_name.pack(fill="x", padx=25, pady=8)
-            self.client_phone = ctk.CTkEntry(client_card, placeholder_text="Phone Number", height=45, corner_radius=10); self.client_phone.pack(fill="x", padx=25, pady=(8, 25))
+            self.client_name = ctk.CTkEntry(party_top, placeholder_text="Customer Name", width=200, height=34, corner_radius=8)
+            self.client_name.pack(side="left", padx=(0, 8))
+            self.client_phone = ctk.CTkEntry(party_top, placeholder_text="Phone Number", width=150, height=34, corner_radius=8)
+            self.client_phone.pack(side="left", padx=(0, 12))
 
-        total_card = ctk.CTkFrame(right_panel, fg_color=Theme.BG_CARD, corner_radius=15, border_width=1, border_color=Theme.BORDER)
-        total_card.pack(fill="both", expand=True)
-        ctk.CTkLabel(total_card, text="💳 Summary", font=Theme.get_font(weight="bold")).pack(anchor="w", padx=25, pady=(20, 10))
+        inv_meta = f"Bill: #{self.edit_id}" if self.edit_id else ("EST-AUTO" if self.bill_type == "ESTIMATE" else "INV-AUTO")
+        ctk.CTkLabel(
+            party_top,
+            text=f"📅 {datetime.now().strftime('%d-%b-%Y')}   |   🧾 {inv_meta}",
+            fg_color=Theme.ACCENT_LIGHT,
+            text_color=Theme.ACCENT_HOVER,
+            corner_radius=6,
+            padx=10,
+            pady=5,
+            font=Theme.get_font(size=11, weight="bold"),
+        ).pack(side="right")
 
-        type_row = ctk.CTkFrame(total_card, fg_color="transparent")
-        type_row.pack(fill="x", padx=25, pady=(0, 8))
-        ctk.CTkLabel(type_row, text="Bill Type", text_color=Theme.TEXT_MUTED, font=Theme.get_font()).pack(side="left")
-        self.bill_type_var = ctk.StringVar(value="GST Invoice")
-        self.bill_type_seg = ctk.CTkSegmentedButton(
-            type_row,
-            values=["GST Invoice", "Estimate Bill"],
-            variable=self.bill_type_var,
-            command=lambda _v: self.update_totals(),
+        # 2. CENTER FULL-WIDTH MARG ITEM ENTRY & GRID
+        cart_card = ctk.CTkFrame(self.content_frame, fg_color=Theme.BG_CARD, corner_radius=12, border_width=1, border_color=Theme.BORDER)
+        cart_card.grid(row=1, column=0, sticky="nsew", padx=30, pady=4)
+
+        cart_header = ctk.CTkFrame(cart_card, fg_color="transparent")
+        cart_header.pack(fill="x", padx=18, pady=(12, 8))
+
+        # Inline Quick Add / Barcode Scan Bar
+        quick_bar = ctk.CTkFrame(cart_header, fg_color="#f8fafc", corner_radius=8, border_width=1, border_color=Theme.BORDER)
+        quick_bar.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.quick_search_ent = ctk.CTkEntry(quick_bar, placeholder_text="⚡ Quick Add: type Product ID or Name & press Enter...", height=32, border_width=0, fg_color="transparent")
+        self.quick_search_ent.pack(side="left", fill="x", expand=True, padx=(10, 6), pady=2)
+        ctk.CTkLabel(quick_bar, text="Qty:", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=11, weight="bold")).pack(side="left")
+        self.quick_qty_ent = ctk.CTkEntry(quick_bar, width=50, height=28, justify="center")
+        self.quick_qty_ent.insert(0, "1")
+        self.quick_qty_ent.pack(side="left", padx=4)
+        ctk.CTkButton(quick_bar, text="+ Add", width=65, height=28, fg_color=Theme.ACCENT, font=Theme.get_font(size=12, weight="bold"), command=self._quick_add_item).pack(side="right", padx=6, pady=3)
+        self.quick_search_ent.bind("<Return>", lambda _e: self._quick_add_item())
+
+        ctk.CTkButton(cart_header, text="➕ Full Item", width=100, height=34, fg_color=Theme.ACCENT, command=self.add_product_dialog, font=Theme.get_font(size=12, weight="bold")).pack(side="right")
+        ctk.CTkButton(cart_header, text="✏️ Edit", width=75, height=34, fg_color="#f8fafc", text_color=Theme.TEXT_MAIN, border_width=1, border_color=Theme.BORDER, command=self.edit_item_dialog, font=Theme.get_font(size=12, weight="bold")).pack(side="right", padx=6)
+        ctk.CTkButton(cart_header, text="🗑️ Del", width=65, height=34, fg_color="#fff1f2", text_color=Theme.DANGER, command=self.remove_item, font=Theme.get_font(size=12, weight="bold")).pack(side="right")
+
+        self.cart_tree = CTKTreeview(
+            cart_card,
+            columns=("product", "hsn", "batch_no", "expiry", "mrp", "qty", "scheme", "price", "disc_%", "gst_%", "total", "pid"),
+            column_widths={
+                "product": 190, "hsn": 75, "batch_no": 85, "expiry": 90, "mrp": 70,
+                "qty": 55, "scheme": 65, "price": 80, "disc_%": 60, "gst_%": 60, "total": 95, "pid": 0,
+            },
+            height=12,
         )
-        self.bill_type_seg.pack(side="right")
-        
-        self.subtotal_lbl = self._create_summary_row(total_card, "Subtotal", "₹0.00")
-        self.tax_lbl = self._create_summary_row(total_card, "Tax (GST)", "₹0.00")
+        self.cart_tree.set_visible_columns(
+            ["product", "hsn", "batch_no", "expiry", "mrp", "qty", "scheme", "price", "disc_%", "gst_%", "total"]
+            if self.is_wholesaler
+            else ["product", "batch_no", "qty", "price", "gst_%", "total"]
+        )
+        self.cart_tree.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        self.cart_tree.action_callback = None
 
-        disc_row = ctk.CTkFrame(total_card, fg_color="transparent")
-        disc_row.pack(fill="x", padx=25, pady=4)
-        ctk.CTkLabel(disc_row, text="Discount (₹)", text_color=Theme.TEXT_MUTED, font=Theme.get_font()).pack(side="left")
-        self.discount_entry = ctk.CTkEntry(disc_row, width=100, height=30, placeholder_text="0.00", justify="right")
-        self.discount_entry.pack(side="right")
+        # 3. BOTTOM MARG ERP TAX BREAKUP & CHECKOUT BAR
+        footer_bar = ctk.CTkFrame(self.content_frame, fg_color=Theme.BG_CARD, corner_radius=12, border_width=1, border_color=Theme.BORDER)
+        footer_bar.grid(row=2, column=0, sticky="ew", padx=30, pady=(6, 14))
+        footer_bar.grid_columnconfigure(0, weight=2)
+        footer_bar.grid_columnconfigure(1, weight=3)
+        footer_bar.grid_columnconfigure(2, weight=3)
+
+        # Left: Item Count & Shortcuts
+        left_box = ctk.CTkFrame(footer_bar, fg_color="transparent")
+        left_box.grid(row=0, column=0, sticky="w", padx=18, pady=12)
+        self.items_count_lbl = ctk.CTkLabel(left_box, text="Items: 0   |   Total Qty: 0", font=Theme.get_font(size=13, weight="bold"), text_color=Theme.TEXT_MAIN)
+        self.items_count_lbl.pack(anchor="w")
+        ctk.CTkLabel(left_box, text="F9: Checkout   •   F10: Save Draft   •   Enter: Quick Add", font=Theme.get_font(size=11), text_color=Theme.TEXT_MUTED).pack(anchor="w", pady=(3, 0))
+
+        # Center: Subtotal, CGST/SGST, Discount
+        tax_box = ctk.CTkFrame(footer_bar, fg_color="#f8fafc", corner_radius=10, border_width=1, border_color=Theme.BORDER)
+        tax_box.grid(row=0, column=1, sticky="ew", padx=10, pady=10)
+        tax_row = ctk.CTkFrame(tax_box, fg_color="transparent")
+        tax_row.pack(fill="x", padx=14, pady=8)
+
+        self.subtotal_lbl = ctk.CTkLabel(tax_row, text="Subtotal: ₹0.00", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN)
+        self.subtotal_lbl.pack(side="left", padx=(0, 14))
+        self.tax_lbl = ctk.CTkLabel(tax_row, text="GST: ₹0.00", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MUTED)
+        self.tax_lbl.pack(side="left", padx=(0, 14))
+        ctk.CTkLabel(tax_row, text="Disc (₹):", font=Theme.get_font(size=12), text_color=Theme.TEXT_MUTED).pack(side="left", padx=(0, 4))
+        self.discount_entry = ctk.CTkEntry(tax_row, width=75, height=28, placeholder_text="0", justify="right")
+        self.discount_entry.pack(side="left")
         self.discount_entry.insert(0, "0")
         self.discount_entry.bind("<KeyRelease>", lambda _e: self.update_totals())
-        
-        ctk.CTkFrame(total_card, height=1, fg_color=Theme.BORDER).pack(fill="x", padx=25, pady=20)
-        
-        self.grand_total_lbl = ctk.CTkLabel(total_card, text="₹0.00", font=Theme.get_font(size=36, weight="bold"), text_color=Theme.ACCENT)
-        self.grand_total_lbl.pack(pady=15)
+
+        # Right: Grand Total + Action Buttons
+        act_box = ctk.CTkFrame(footer_bar, fg_color="transparent")
+        act_box.grid(row=0, column=2, sticky="e", padx=18, pady=10)
+
+        self.grand_total_lbl = ctk.CTkLabel(act_box, text="₹0.00", font=Theme.get_font(size=26, weight="bold"), text_color=Theme.ACCENT)
+        self.grand_total_lbl.pack(side="left", padx=(0, 14))
 
         self.process_btn = ctk.CTkButton(
-            total_card, 
-            text="🚀 Complete Transaction", 
-            height=55, 
-            corner_radius=12, 
-            fg_color=Theme.SUCCESS, 
-            hover_color="#059669", 
-            font=Theme.get_font(size=16, weight="bold"), 
-            command=self.handle_checkout
+            act_box,
+            text="🚀 Checkout [F9]",
+            height=42,
+            width=150,
+            corner_radius=10,
+            fg_color=Theme.SUCCESS,
+            hover_color="#059669",
+            font=Theme.get_font(size=13, weight="bold"),
+            command=self.handle_checkout,
         )
-        self.process_btn.pack(fill="x", padx=25, pady=10)
+        self.process_btn.pack(side="left", padx=(0, 6))
 
-        # Save as Draft Button
         self.draft_btn = ctk.CTkButton(
-            total_card, 
-            text="💾 Save as Draft", 
-            height=45, 
-            corner_radius=12, 
-            fg_color="#fef3c7", 
-            text_color="#92400e", 
-            border_width=1, 
+            act_box,
+            text="💾 Draft",
+            height=42,
+            width=85,
+            corner_radius=10,
+            fg_color="#fef3c7",
+            text_color="#92400e",
+            border_width=1,
             border_color="#fde68a",
-            font=Theme.get_font(weight="bold"),
-            command=self.handle_save_draft
+            font=Theme.get_font(size=12, weight="bold"),
+            command=self.handle_save_draft,
         )
-        self.draft_btn.pack(fill="x", padx=25, pady=5)
-        
+        self.draft_btn.pack(side="left", padx=(0, 6))
+
         ctk.CTkButton(
-            total_card, 
-            text="🆕 Reset Cart", 
-            height=45, 
-            corner_radius=12, 
-            fg_color="#f8fafc", 
-            text_color=Theme.TEXT_MAIN, 
-            border_width=1, 
-            border_color=Theme.BORDER, 
+            act_box,
+            text="🆕 Reset",
+            height=42,
+            width=80,
+            corner_radius=10,
+            fg_color="#f8fafc",
+            text_color=Theme.TEXT_MAIN,
+            border_width=1,
+            border_color=Theme.BORDER,
             command=self.reset_form,
-            font=Theme.get_font(weight="bold")
-        ).pack(fill="x", padx=25, pady=(5, 25))
+            font=Theme.get_font(size=12, weight="bold"),
+        ).pack(side="left")
+
+        top_win = self.master.winfo_toplevel()
+        top_win.bind("<F9>", lambda _e: self.handle_checkout() if self.cart_tree.winfo_exists() else None, add="+")
+        top_win.bind("<F10>", lambda _e: self.handle_save_draft() if self.cart_tree.winfo_exists() else None, add="+")
 
         if self.edit_id:
             self.title_lbl.configure(text=f"✏️ Editing Invoice #{self.edit_id}")
-            self.process_btn.configure(text="💾 Update Invoice")
+            self.process_btn.configure(text="💾 Update [F9]")
             self.draft_btn.configure(state="disabled")
         
         if self.active_draft_id:
@@ -214,7 +283,13 @@ class SalesWindow:
             c_name = self.client_name.get().strip()
             c_phone = self.client_phone.get().strip()
 
-        items = [{"product_id": r[4], "quantity": int(r[1]), "price": float(r[2])} for r in self.cart_tree._data]
+        items = [{
+            "product_id": r[11],
+            "batch_number": (None if r[2] in ("Auto", "-", "") else r[2]),
+            "quantity": int(r[5]),
+            "free_qty": int(r[6]),
+            "price": float(r[7]),
+        } for r in self.cart_tree._data]
         
         try:
             if self.active_draft_id:
@@ -272,8 +347,12 @@ class SalesWindow:
             
         self.cart_tree._data = []
         for it in details["items"]:
+            meta = self._fetch_product_meta(it["product_id"])
             total = it["quantity"] * it["price"]
-            self.cart_tree.insert("", "end", values=(it["product_name"], it["quantity"], f"{it['price']:.2f}", f"{total:.2f}", it["product_id"]))
+            self.cart_tree.insert("", "end", values=(
+                it["product_name"], meta["hsn"], meta["batch"], meta["expiry"], f"{meta['mrp']:.2f}",
+                it["quantity"], 0, f"{it['price']:.2f}", "0%", f"{meta['gst']:.0f}%", f"{total:.2f}", it["product_id"]
+            ))
         
         self.cart_tree.refresh_view()
         self.update_totals()
@@ -304,6 +383,20 @@ class SalesWindow:
 
         subtotal, tax_amt, discount_amt, total_amount = self._calculate_cart_totals()
 
+        if c_id:
+            allowed, limit, proj = check_customer_credit_limit(c_id, total_amount)
+            if not allowed:
+                msg = CTkMessagebox(
+                    master=self.master,
+                    title="Credit Limit Exceeded",
+                    message=f"Projected due ({format_currency(proj)}) exceeds buyer credit limit ({format_currency(limit)}). Continue anyway?",
+                    icon="warning",
+                    option_1="Cancel",
+                    option_2="Proceed",
+                )
+                if msg.get() != "Proceed":
+                    return
+
         payment_dialog = PaymentDialog(self.master, total_amount, name, self.is_wholesaler)
         self.master.wait_window(payment_dialog)
 
@@ -311,8 +404,14 @@ class SalesWindow:
             return
 
         try:
-            items = [{"product_id": r[4], "quantity": int(r[1]), "price": float(r[2])} for r in self.cart_tree._data]
-            b_type = "ESTIMATE" if self.bill_type_var.get() == "Estimate Bill" else "GST_INVOICE"
+            items = [{
+            "product_id": r[11],
+            "batch_number": (None if r[2] in ("Auto", "-", "") else r[2]),
+            "quantity": int(r[5]),
+            "free_qty": int(r[6]),
+            "price": float(r[7]),
+        } for r in self.cart_tree._data]
+            b_type = self.bill_type
             
             if self.edit_id:
                 update_bill(self.edit_id, c_id, items, discount=discount_amt, bill_type=b_type)
@@ -339,18 +438,42 @@ class SalesWindow:
         
         ctk.CTkLabel(card, text="Recent Transactions", font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w", padx=20, pady=15)
 
-        cols = ("id", "date", "customer", "amount", "actions")
-        self.hist_tree = CTKTreeview(card, columns=cols, column_widths={"id": 70, "date": 180, "customer": 250, "amount": 120, "actions": 120}, action_callback=self.on_history_action)
+        cols = ("invoice", "date", "customer", "type", "amount", "status", "actions")
+        self.hist_tree = CTKTreeview(
+            card,
+            columns=cols,
+            column_widths={"invoice": 130, "date": 150, "customer": 200, "type": 90, "amount": 110, "status": 100, "actions": 100},
+            action_callback=self.on_history_action,
+        )
         self.hist_tree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         
-        bills = fetch_all("SELECT b.id, b.bill_date, COALESCE(c.name, 'Walk-in Customer') AS name, b.total_amount FROM bills b LEFT JOIN customers c ON b.customer_id = c.id ORDER BY b.id DESC LIMIT 100")
+        bills = fetch_all("""
+            SELECT b.id, COALESCE(b.invoice_number, '#' || b.id) AS invoice_number, b.bill_date,
+                   COALESCE(c.name, 'Walk-in Customer') AS name,
+                   COALESCE(b.bill_type, 'GST_INVOICE') AS bill_type,
+                   b.total_amount, b.payment_status
+            FROM bills b
+            LEFT JOIN customers c ON b.customer_id = c.id
+            WHERE COALESCE(b.bill_type, 'GST_INVOICE') = ?
+            ORDER BY b.id DESC LIMIT 100
+        """, (self.bill_type,))
         for b in bills:
             actions = [("👁️", "view"), ("✏️", "edit")]
-            self.hist_tree.insert("", "end", values=(b["id"], b["bill_date"], b["name"], f"₹{b['total_amount']:,.2f}", actions))
+            btype_lbl = "ESTIMATE" if b["bill_type"] == "ESTIMATE" else "GST INV"
+            self.hist_tree.insert("", "end", values=(
+                b["invoice_number"], b["bill_date"], b["name"], btype_lbl,
+                f"₹{b['total_amount']:,.2f}", (b["payment_status"] or "unpaid").upper(), actions
+            ))
         self.hist_tree.refresh_view()
 
     def on_history_action(self, key, row_data):
-        b_id = row_data[0]
+        inv_str = str(row_data[0])
+        if inv_str.startswith("#"):
+            b_id = int(inv_str[1:])
+        elif "-" in inv_str:
+            b_id = int(inv_str.rsplit("-", 1)[-1])
+        else:
+            b_id = int(inv_str)
         if key == "view": self.view_bill_details(b_id)
         elif key == "edit": self.load_bill_for_edit(b_id)
 
@@ -359,7 +482,7 @@ class SalesWindow:
         dialog.configure(fg_color="#f8fafc")
         
         bill = fetch_one("SELECT b.*, COALESCE(c.name, 'Walk-in Customer') AS name, c.phone, COALESCE(c.gst_number, '') AS gst_number FROM bills b LEFT JOIN customers c ON b.customer_id = c.id WHERE b.id = ?", (b_id,))
-        items = fetch_all("SELECT bi.*, p.name FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
+        items = fetch_all("SELECT bi.*, p.name, COALESCE(p.hsn_number, '-') AS hsn_number, COALESCE(p.product_mrp, 0) AS product_mrp FROM bill_items bi JOIN products p ON bi.product_id = p.id WHERE bi.bill_id = ?", (b_id,))
         
         paper = ctk.CTkFrame(dialog, fg_color="white", corner_radius=0, border_width=1, border_color="#e2e8f0")
         paper.pack(fill="both", expand=True, padx=40, pady=40)
@@ -370,7 +493,12 @@ class SalesWindow:
         else:
             title_text = "WHOLESALE GST INVOICE" if self.is_wholesaler else "RETAIL GST INVOICE"
         inv_no = bill.get("invoice_number") or f"#{b_id}"
-        ctk.CTkLabel(paper, text=title_text, font=ctk.CTkFont(size=22, weight="bold"), text_color=Theme.ACCENT).pack(pady=(25, 5))
+        firm = get_firm_profile()
+        if not is_est and firm.get("firm_name"):
+            ctk.CTkLabel(paper, text=firm["firm_name"], font=ctk.CTkFont(size=16, weight="bold"), text_color=Theme.TEXT_MAIN).pack(pady=(18, 0))
+            if firm.get("gstin") or firm.get("dl_number"):
+                ctk.CTkLabel(paper, text=f"GSTIN: {firm.get('gstin') or '-'}  |  DL: {firm.get('dl_number') or '-'}", font=ctk.CTkFont(size=11), text_color=Theme.TEXT_MUTED).pack()
+        ctk.CTkLabel(paper, text=title_text, font=ctk.CTkFont(size=20, weight="bold"), text_color=Theme.ACCENT).pack(pady=(10, 4))
         ctk.CTkLabel(paper, text=f"No: {inv_no}  |  Date: {bill['bill_date']}", text_color=Theme.TEXT_MUTED).pack()
         
         info = ctk.CTkFrame(paper, fg_color="transparent"); info.pack(fill="x", padx=30, pady=24)
@@ -385,7 +513,8 @@ class SalesWindow:
         scroll = ctk.CTkScrollableFrame(paper, fg_color="transparent", height=250); scroll.pack(fill="x", padx=20)
         for it in items:
             row = ctk.CTkFrame(scroll, fg_color="transparent"); row.pack(fill="x", pady=5)
-            ctk.CTkLabel(row, text=f"{it['name']} x {it['quantity']}", font=ctk.CTkFont(size=13)).pack(side="left")
+            meta_txt = f" (HSN:{it.get('hsn_number','-')} | Batch:{it.get('batch_number') or '-'} | GST:{float(it.get('tax_rate') or 0):.0f}%)"
+            ctk.CTkLabel(row, text=f"{it['name']} x {it['quantity']}{meta_txt}", font=ctk.CTkFont(size=12)).pack(side="left")
             ctk.CTkLabel(row, text=f"₹{it['quantity']*it['price']:,.2f}", font=ctk.CTkFont(size=13, weight="bold")).pack(side="right")
             ctk.CTkFrame(scroll, height=1, fg_color="#f1f5f9").pack(fill="x")
             
@@ -393,7 +522,13 @@ class SalesWindow:
         sub_val = float(bill.get("subtotal_amount") or 0) or sum(float(it["quantity"]) * float(it["price"]) for it in items)
         tax_val = float(bill.get("tax_amount") or 0)
         disc_val = float(bill.get("discount_amount") or 0)
-        ctk.CTkLabel(footer, text=f"Subtotal: ₹{sub_val:,.2f}   |   Tax: ₹{tax_val:,.2f}   |   Discount: -₹{disc_val:,.2f}", text_color=Theme.TEXT_MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", pady=(0, 8))
+        if bill.get("supply_type") == "INTER" or float(bill.get("igst_amount") or 0) > 0:
+            tax_line = f"IGST: ₹{float(bill.get('igst_amount') or tax_val):,.2f}"
+        else:
+            cgst_v = float(bill.get("cgst_amount") or tax_val / 2.0)
+            sgst_v = float(bill.get("sgst_amount") or tax_val / 2.0)
+            tax_line = f"CGST: ₹{cgst_v:,.2f} + SGST: ₹{sgst_v:,.2f}"
+        ctk.CTkLabel(footer, text=f"Subtotal: ₹{sub_val:,.2f}   |   {tax_line}   |   Discount: -₹{disc_val:,.2f}", text_color=Theme.TEXT_MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", pady=(0, 8))
         tot_row = ctk.CTkFrame(footer, fg_color="transparent"); tot_row.pack(fill="x")
         ctk.CTkLabel(tot_row, text="TOTAL AMOUNT", font=ctk.CTkFont(size=14, weight="bold")).pack(side="left")
         ctk.CTkLabel(tot_row, text=f"₹{bill['total_amount']:,.2f}", font=ctk.CTkFont(size=22, weight="bold"), text_color=Theme.ACCENT).pack(side="right")
@@ -409,16 +544,16 @@ class SalesWindow:
         if not path:
             return
         rows_html = "".join(
-            f"<tr><td>{html_mod.escape(str(it['name']))}</td><td>{it['quantity']}</td><td>₹{float(it['price']):,.2f}</td><td>₹{float(it['quantity'])*float(it['price']):,.2f}</td></tr>"
+            f"<tr><td>{html_mod.escape(str(it['name']))}</td><td>{html_mod.escape(str(it.get('hsn_number') or '-'))}</td><td>{html_mod.escape(str(it.get('batch_number') or '-'))}</td><td>{it['quantity']}</td><td>₹{float(it['price']):,.2f}</td><td>{float(it.get('tax_rate') or 0):.0f}%</td><td>₹{float(it['quantity'])*float(it['price']):,.2f}</td></tr>"
             for it in items
         )
         sub_val = float(bill.get("subtotal_amount") or 0) or sum(float(it["quantity"]) * float(it["price"]) for it in items)
         tax_val = float(bill.get("tax_amount") or 0)
         disc_val = float(bill.get("discount_amount") or 0)
         content = f"""<!doctype html><html><head><meta charset='utf-8'><title>{html_mod.escape(inv_no)}</title>
-        <style>body{{font-family:Segoe UI,sans-serif;max-width:720px;margin:40px auto;color:#1e293b}}table{{width:100%;border-collapse:collapse;margin:20px 0}}th,td{{border-bottom:1px solid #e2e8f0;padding:10px;text-align:left}}th{{background:#f8fafc}}.tot{{text-align:right;font-size:18px;font-weight:bold}}</style>
+        <style>body{{font-family:Segoe UI,sans-serif;max-width:780px;margin:40px auto;color:#1e293b}}table{{width:100%;border-collapse:collapse;margin:20px 0}}th,td{{border-bottom:1px solid #e2e8f0;padding:10px;text-align:left}}th{{background:#f8fafc}}.tot{{text-align:right;font-size:18px;font-weight:bold}}</style>
         </head><body><h2>DS_APP Invoice {html_mod.escape(inv_no)}</h2><p>Date: {html_mod.escape(str(bill['bill_date']))}<br>Customer: {html_mod.escape(str(bill['name']))}</p>
-        <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>{rows_html}</tbody></table>
+        <table><thead><tr><th>Item</th><th>HSN</th><th>Batch</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{rows_html}</tbody></table>
         <p class='tot'>Subtotal: ₹{sub_val:,.2f}<br>Tax: ₹{tax_val:,.2f}<br>Discount: -₹{disc_val:,.2f}<br>Grand Total: ₹{float(bill['total_amount']):,.2f}</p></body></html>"""
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -431,50 +566,202 @@ class SalesWindow:
             self.edit_id = b_id; self.switch_tab("New Sale")
             if self.is_wholesaler:
                 self.ledger_cb.set(f"{bill['customer_id']} - {bill['name']}")
+                self._update_buyer_snapshot()
             else:
                 self.client_name.delete(0, "end"); self.client_name.insert(0, bill["name"])
                 self.client_phone.delete(0, "end"); self.client_phone.insert(0, bill["phone"] or "")
+            if bill.get("bill_type") == "ESTIMATE":
+                self.bill_type = "ESTIMATE"
+            else:
+                self.bill_type = "GST_INVOICE"
+            if hasattr(self, "discount_entry"):
+                self.discount_entry.delete(0, "end")
+                self.discount_entry.insert(0, str(bill.get("discount_amount") or 0))
             self.cart_tree._data = []
-            for it in items: self.cart_tree.insert("", "end", values=(it["name"], it["quantity"], f"{it['price']:.2f}", f"{it['quantity']*it['price']:.2f}", it["product_id"]))
+            for it in items:
+                meta = self._fetch_product_meta(it["product_id"])
+                gst_val = 0.0 if self.bill_type == "ESTIMATE" else meta["gst"]
+                self.cart_tree.insert("", "end", values=(
+                    it["name"], meta["hsn"], it.get("batch_number") or meta["batch"], meta["expiry"], f"{meta['mrp']:.2f}",
+                    it["quantity"], 0, f"{it['price']:.2f}", "0%", f"{gst_val:.0f}%", f"{it['quantity']*it['price']:.2f}", it["product_id"]
+                ))
             self.cart_tree.refresh_view(); self.update_totals()
         except Exception as e: CTkMessagebox(master=self.master, title="Error", message=str(e))
+
+    def _fetch_product_meta(self, product_id: str):
+        p = fetch_one(
+            """SELECT p.hsn_number, p.batch_number, p.product_expiry, p.product_mrp, p.product_price,
+                      COALESCE(t.rate, 0) AS gst_rate
+               FROM products p LEFT JOIN taxes t ON p.tax_id = t.id WHERE p.id = ?""",
+            (product_id,),
+        )
+        if not p:
+            return {"hsn": "-", "batch": "Auto", "expiry": "-", "mrp": 0.0, "price": 0.0, "gst": 0.0}
+        return {
+            "hsn": p.get("hsn_number") or "-",
+            "batch": p.get("batch_number") or "Auto",
+            "expiry": p.get("product_expiry") or "-",
+            "mrp": float(p.get("product_mrp") or 0),
+            "price": float(p.get("product_price") or 0),
+            "gst": float(p.get("gst_rate") or 0),
+        }
+
+    def _update_buyer_snapshot(self):
+        if not self.is_wholesaler or not hasattr(self, "buyer_info_lbl"):
+            return
+        val = self.ledger_cb.get().strip()
+        if " - " not in val:
+            self.buyer_info_lbl.configure(text="Select a buyer to view GSTIN, DL No & Outstanding Due", text_color=Theme.TEXT_MUTED)
+            return
+        cid = int(val.split(" - ")[0])
+        cust = fetch_one("SELECT gst_number, dl_number, phone FROM customers WHERE id = ?", (cid,))
+        due = get_party_ledger("customer", cid)["closing_balance"]
+        gst = (cust.get("gst_number") if cust else "") or "N/A"
+        dl = (cust.get("dl_number") if cust else "") or "N/A"
+        due_color = Theme.DANGER if due > 0 else Theme.SUCCESS
+        self.buyer_info_lbl.configure(
+            text=f"GSTIN: {gst}   |   DL: {dl}\nOutstanding Due: {format_currency(due)}",
+            text_color=due_color,
+        )
+
+    def _quick_add_item(self):
+        term = self.quick_search_ent.get().strip()
+        if not term:
+            return
+        try:
+            qty = max(1, int(self.quick_qty_ent.get().strip() or 1))
+        except Exception:
+            qty = 1
+        like = f"%{term}%"
+        prod = fetch_one(
+            "SELECT id, name, product_price FROM products WHERE id = ? OR name LIKE ? ORDER BY name ASC LIMIT 1",
+            (term, like),
+        )
+        if not prod:
+            return CTkMessagebox(master=self.master, title="Not Found", message=f"No product matching '{term}'.")
+        price = float(prod["product_price"] or 0)
+        meta = self._fetch_product_meta(prod["id"])
+        gst_val = 0.0 if self.bill_type == "ESTIMATE" else meta["gst"]
+        self.cart_tree.insert("", "end", values=(
+            prod["name"], meta["hsn"], meta["batch"], meta["expiry"], f"{meta['mrp']:.2f}",
+            qty, 0, f"{price:.2f}", "0%", f"{gst_val:.0f}%", f"{qty * price:.2f}", prod["id"]
+        ))
+        self.cart_tree.refresh_view()
+        self.update_totals()
+        self.quick_search_ent.delete(0, "end")
 
     def _open_product_dialog(self, title, initial_values=None, callback=None):
         products = fetch_all("SELECT id, name, product_price, batch_number FROM products ORDER BY name")
         if not products: return CTkMessagebox(master=self.master, title="Error", message="No products.")
-        dialog = ctk.CTkToplevel(self.master); dialog.title(title); center_toplevel_window(dialog, 450, 400); self.master.after(100, dialog.grab_set)
-        cont = ctk.CTkFrame(dialog, fg_color="transparent"); cont.pack(fill="both", expand=True, padx=30, pady=30)
-        ctk.CTkLabel(cont, text="Choose Product:").pack(anchor="w")
-        prod_var = ctk.StringVar(value=f"{initial_values[4]} - {initial_values[0]}" if initial_values else "Select Product")
+        dialog = ctk.CTkToplevel(self.master); dialog.title(title); center_toplevel_window(dialog, 480, 540); self.master.after(100, dialog.grab_set)
+        cont = ctk.CTkFrame(dialog, fg_color="transparent"); cont.pack(fill="both", expand=True, padx=28, pady=24)
+
+        ctk.CTkLabel(cont, text="Choose Product:", font=Theme.get_font(weight="bold")).pack(anchor="w")
+        prod_var = ctk.StringVar(value=f"{initial_values[11]} - {initial_values[0]}" if initial_values else "Select Product")
         options = [f"{p['id']} - {p['name']} ({p.get('batch_number','-')})" for p in products]
-        prod_menu = ctk.CTkOptionMenu(cont, variable=prod_var, values=options, width=350); prod_menu.pack(pady=(0, 15))
-        ctk.CTkLabel(cont, text="Quantity:").pack(anchor="w")
-        qty_ent = ctk.CTkEntry(cont, height=35); qty_ent.pack(fill="x", pady=(0, 15)); qty_ent.insert(0, str(initial_values[1]) if initial_values else "1")
-        ctk.CTkLabel(cont, text="Price:").pack(anchor="w")
-        price_ent = ctk.CTkEntry(cont, height=35); price_ent.pack(fill="x", pady=(0, 25))
-        if initial_values: price_ent.insert(0, str(initial_values[2]))
+        prod_menu = ctk.CTkOptionMenu(cont, variable=prod_var, values=options, width=380); prod_menu.pack(fill="x", pady=(4, 6))
+
+        stock_lbl = ctk.CTkLabel(cont, text="Stock: -  |  HSN: -  |  MRP: -  |  GST: -", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=11, weight="bold"))
+        stock_lbl.pack(anchor="w", pady=(0, 10))
+
+        ctk.CTkLabel(cont, text="Batch (FEFO):").pack(anchor="w")
+        batch_var = ctk.StringVar(value=str(initial_values[2]) if initial_values else "Auto")
+        batch_menu = ctk.CTkOptionMenu(cont, variable=batch_var, values=["Auto"], width=380)
+        batch_menu.pack(fill="x", pady=(4, 10))
+
+        qty_row = ctk.CTkFrame(cont, fg_color="transparent"); qty_row.pack(fill="x", pady=(0, 10))
+        qty_row.grid_columnconfigure((0, 1), weight=1)
+        ctk.CTkLabel(qty_row, text="Billed Qty:").grid(row=0, column=0, sticky="w")
+        ctk.CTkLabel(qty_row, text="Free Qty (Scheme):").grid(row=0, column=1, sticky="w", padx=(10, 0))
+        qty_ent = ctk.CTkEntry(qty_row, height=34); qty_ent.grid(row=1, column=0, sticky="ew", padx=(0, 6))
+        qty_ent.insert(0, str(initial_values[5]) if initial_values else "1")
+        free_ent = ctk.CTkEntry(qty_row, height=34); free_ent.grid(row=1, column=1, sticky="ew", padx=(6, 0))
+        free_ent.insert(0, str(initial_values[6]) if initial_values else "0")
+
+        price_row = ctk.CTkFrame(cont, fg_color="transparent"); price_row.pack(fill="x", pady=(0, 20))
+        price_row.grid_columnconfigure((0, 1), weight=1)
+        ctk.CTkLabel(price_row, text="Unit Rate (₹):").grid(row=0, column=0, sticky="w")
+        ctk.CTkLabel(price_row, text="Trade Disc (%):").grid(row=0, column=1, sticky="w", padx=(10, 0))
+        price_ent = ctk.CTkEntry(price_row, height=34); price_ent.grid(row=1, column=0, sticky="ew", padx=(0, 6))
+        if initial_values: price_ent.insert(0, str(initial_values[7]))
+        disc_pct_ent = ctk.CTkEntry(price_row, height=34); disc_pct_ent.grid(row=1, column=1, sticky="ew", padx=(6, 0))
+        disc_pct_ent.insert(0, str(initial_values[8]).replace("%", "") if initial_values else "0")
+
+        def _refresh_product_meta(p_id):
+            stk = get_product_stock(p_id)
+            meta = self._fetch_product_meta(p_id)
+            gst_disp = 0 if self.bill_type == "ESTIMATE" else meta["gst"]
+            exp_note = ""
+            color = Theme.SUCCESS if (stk or 0) > 0 else Theme.DANGER
+            try:
+                if meta["expiry"] and meta["expiry"] != "-":
+                    exp_dt = datetime.strptime(str(meta["expiry"])[:10], "%Y-%m-%d")
+                    days_left = (exp_dt - datetime.now()).days
+                    if days_left < 0:
+                        exp_note = "  [⚠️ EXPIRED]"
+                        color = Theme.DANGER
+                    elif days_left <= 90:
+                        exp_note = f"  [⏳ Exp in {days_left}d]"
+                        color = Theme.WARNING
+            except Exception:
+                pass
+            stock_lbl.configure(
+                text=f"Stock: {stk if stk is not None else 0}  |  HSN: {meta['hsn']}  |  MRP: ₹{meta['mrp']:.2f}  |  GST: {gst_disp:.0f}%{exp_note}",
+                text_color=color,
+            )
+            batches = get_product_batches(p_id)
+            b_opts = ["Auto"] + [f"{b['batch_number']} (Qty:{b['quantity']}, Exp:{b.get('expiry_date') or '-'})" for b in batches if b["quantity"] > 0]
+            batch_menu.configure(values=b_opts)
+
+        if initial_values:
+            _refresh_product_meta(str(initial_values[11]))
+
         def on_change(v):
-            if not initial_values:
-                p_id = v.split(" - ")[0]; p = next((m for m in products if str(m["id"]) == p_id), None)
-                if p: price_ent.delete(0, "end"); price_ent.insert(0, str(p["product_price"]))
+            p_id = v.split(" - ")[0]; p = next((m for m in products if str(m["id"]) == p_id), None)
+            if p:
+                _refresh_product_meta(p_id)
+                if not initial_values:
+                    price_ent.delete(0, "end"); price_ent.insert(0, str(p["product_price"]))
         prod_menu.configure(command=on_change)
+
         def submit():
             try:
                 if prod_var.get() == "Select Product": return
                 p_id = prod_var.get().split(" - ")[0]; name = prod_var.get().split(" - ")[1].split(" (")[0]
-                qty = int(qty_ent.get()); price = float(price_ent.get()); callback(name, qty, price, p_id); dialog.destroy()
-            except: CTkMessagebox(master=dialog, title="Error", message="Invalid entry.")
-        ctk.CTkButton(cont, text="Confirm", fg_color=Theme.ACCENT, command=submit).pack(fill="x")
+                batch_sel = batch_var.get().split(" (")[0]
+                qty = int(qty_ent.get())
+                free_q = max(0, int(free_ent.get() or 0))
+                base_price = float(price_ent.get())
+                disc_pct = max(0.0, min(100.0, float(disc_pct_ent.get() or 0)))
+                eff_price = round(base_price * (1.0 - disc_pct / 100.0), 2)
+                meta = self._fetch_product_meta(p_id)
+                if batch_sel == "Auto":
+                    batch_disp = meta["batch"]
+                    exp_disp = meta["expiry"]
+                else:
+                    batch_disp = batch_sel
+                    b_row = fetch_one("SELECT expiry_date FROM product_batches WHERE product_id = ? AND batch_number = ?", (p_id, batch_sel))
+                    exp_disp = (b_row.get("expiry_date") if b_row else None) or meta["expiry"]
+                gst_val = 0.0 if self.bill_type == "ESTIMATE" else meta["gst"]
+                callback(name, meta["hsn"], batch_disp, exp_disp, meta["mrp"], qty, free_q, eff_price, disc_pct, gst_val, p_id)
+                dialog.destroy()
+            except Exception:
+                CTkMessagebox(master=dialog, title="Error", message="Invalid entry.")
+        ctk.CTkButton(cont, text="Confirm Item", height=40, fg_color=Theme.ACCENT, command=submit).pack(fill="x")
 
     def add_product_dialog(self):
-        def on_add(n, q, p, i): self.cart_tree.insert("", "end", values=(n, q, f"{p:.2f}", f"{q*p:.2f}", i)); self.cart_tree.refresh_view(); self.update_totals()
+        def on_add(n, hsn, b, exp, mrp, q, f_q, p, d_pct, gst, i):
+            self.cart_tree.insert("", "end", values=(n, hsn, b, exp, f"{mrp:.2f}", q, f_q, f"{p:.2f}", f"{d_pct:.0f}%", f"{gst:.0f}%", f"{q*p:.2f}", i))
+            self.cart_tree.refresh_view(); self.update_totals()
         self._open_product_dialog("Add Product", callback=on_add)
 
     def edit_item_dialog(self):
         sel = self.cart_tree.selection()
         if not sel: return
         idx = sel[0]; vals = self.cart_tree.item(idx, "values")
-        def on_upd(n, q, p, i): self.cart_tree._data[idx] = [n, q, f"{p:.2f}", f"{q*p:.2f}", i]; self.cart_tree.refresh_view(); self.update_totals()
+        def on_upd(n, hsn, b, exp, mrp, q, f_q, p, d_pct, gst, i):
+            self.cart_tree._data[idx] = [n, hsn, b, exp, f"{mrp:.2f}", q, f_q, f"{p:.2f}", f"{d_pct:.0f}%", f"{gst:.0f}%", f"{q*p:.2f}", i]
+            self.cart_tree.refresh_view(); self.update_totals()
         self._open_product_dialog("Edit Item", initial_values=vals, callback=on_upd)
 
     def remove_item(self):
@@ -484,14 +771,14 @@ class SalesWindow:
     def _calculate_cart_totals(self):
         subtotal = 0.0
         total_tax = 0.0
-        is_estimate = getattr(self, "bill_type_var", None) is not None and self.bill_type_var.get() == "Estimate Bill"
+        is_estimate = (self.bill_type == "ESTIMATE")
         for r in self.cart_tree._data:
-            line_sub = float(r[3])
+            line_sub = float(r[10])
             subtotal += line_sub
             if not is_estimate:
                 tax_row = fetch_one(
                     "SELECT COALESCE(t.rate, 0) AS rate FROM products p LEFT JOIN taxes t ON p.tax_id = t.id WHERE p.id = ?",
-                    (r[4],),
+                    (r[11],),
                 )
                 rate = float(tax_row["rate"]) if tax_row else 0.0
                 total_tax += round(line_sub * (rate / 100.0), 2)
@@ -504,9 +791,12 @@ class SalesWindow:
 
     def update_totals(self):
         subtotal, total_tax, _discount, grand = self._calculate_cart_totals()
-        self.subtotal_lbl.configure(text=f"₹{subtotal:,.2f}")
-        self.tax_lbl.configure(text=f"₹{total_tax:,.2f}")
+        self.subtotal_lbl.configure(text=f"Subtotal: ₹{subtotal:,.2f}")
+        self.tax_lbl.configure(text=f"GST: ₹{total_tax:,.2f}")
         self.grand_total_lbl.configure(text=f"₹{grand:,.2f}")
+        if hasattr(self, "items_count_lbl"):
+            total_qty = sum(int(r[5]) + int(r[6]) for r in self.cart_tree._data)
+            self.items_count_lbl.configure(text=f"Items: {len(self.cart_tree._data)}   |   Total Qty: {total_qty}")
 
 class PaymentDialog(ctk.CTkToplevel):
     def __init__(self, master, amount, customer_name, is_wholesale=False):
