@@ -50,18 +50,22 @@ def center_toplevel_window(window, width, height):
     window.after(10, _bring_to_front)
 
 
-def show_auto_closing_messagebox(title, message, timeout=2000, master=None):
-    """Display a CTkMessagebox centered on screen/parent, above MainWindow, and auto-close after timeout ms."""
-    top_master = None
-    if master is not None:
-        try:
-            candidate = master.winfo_toplevel()
-            if candidate.winfo_exists() and candidate.state() != "withdrawn":
-                top_master = candidate
-        except Exception:
-            top_master = None
+def _resolve_top_master(master):
+    if master is None:
+        return None
+    try:
+        candidate = master.winfo_toplevel()
+        if candidate.winfo_exists() and candidate.state() != "withdrawn":
+            return candidate
+    except Exception:
+        pass
+    return None
 
-    msg = CTkMessagebox(master=top_master, title=title, message=message, icon="check", option_1="OK")
+
+def show_centered_messagebox(title, message, icon="info", master=None, option_1="OK", **kwargs):
+    """Display a CTkMessagebox centered on its parent window (or screen) and above MainWindow."""
+    top_master = _resolve_top_master(master)
+    msg = CTkMessagebox(master=top_master, title=title, message=message, icon=icon, option_1=option_1, **kwargs)
     try:
         msg.update_idletasks()
         w = max(msg.winfo_width(), msg.winfo_reqwidth(), 380)
@@ -78,5 +82,10 @@ def show_auto_closing_messagebox(title, message, timeout=2000, master=None):
         msg.focus_force()
     except Exception:
         pass
+    return msg
 
+
+def show_auto_closing_messagebox(title, message, timeout=2000, master=None):
+    """Display a CTkMessagebox centered on screen/parent, above MainWindow, and auto-close after timeout ms."""
+    msg = show_centered_messagebox(title=title, message=message, icon="check", master=master, option_1="OK")
     msg.after(timeout, lambda: msg.winfo_exists() and msg.destroy())

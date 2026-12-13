@@ -145,14 +145,12 @@ class LoginWindow:
         options_frame = ctk.CTkFrame(right, fg_color="transparent")
         options_frame.pack(fill="x", pady=(0, 20))
 
-        self.show_pass = ctk.CTkCheckBox(
-            options_frame, 
-            text="Show Password", 
+        self.show_pass = Theme.styled_checkbox(
+            options_frame,
+            text="Show Password",
             command=self.toggle_password,
-            font=Theme.get_font(size=12),
-            checkbox_width=18,
-            checkbox_height=18,
-            border_width=2
+            font=Theme.get_font(size=12, weight="normal"),
+            text_color=Theme.TEXT_MUTED,
         )
         self.show_pass.pack(side="left")
 

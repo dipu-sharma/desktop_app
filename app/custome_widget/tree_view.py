@@ -20,17 +20,18 @@ class CTKTreeview(ctk.CTkFrame):
 
         # Enhanced action styles using Theme
         self.action_styles = {
-            "view": {"color": Theme.ACCENT, "bg": "#eff6ff", "hover": "#dbeafe", "icon_path": "icons/view_icon.png"},
-            "edit": {"color": Theme.WARNING, "bg": "#fffbeb", "hover": "#fef3c7", "icon_path": "icons/edit_icon.png"},
-            "delete": {"color": Theme.DANGER, "bg": "#fef2f2", "hover": "#fee2e2"},
-            "default": {"color": Theme.TEXT_MUTED, "bg": "#f8fafc", "hover": Theme.BG_MAIN}
+            "view": {"color": Theme.ACCENT, "bg": "#eff6ff", "hover": "#dbeafe", "border": "#bfdbfe"},
+            "edit": {"color": "#d97706", "bg": "#fffbeb", "hover": "#fef3c7", "border": "#fde68a"},
+            "delete": {"color": Theme.DANGER, "bg": "#fef2f2", "hover": "#fee2e2", "border": "#fecaca"},
+            "print": {"color": "#0f766e", "bg": "#f0fdfa", "hover": "#ccfbf1", "border": "#99f6e4"},
+            "default": {"color": Theme.TEXT_MUTED, "bg": "#f8fafc", "hover": Theme.BG_MAIN, "border": Theme.BORDER}
         }
         
         self._load_icons()
 
         # Header Frame (Fixed at top)
-        self.header_frame = ctk.CTkFrame(self, fg_color="#f1f5f9", height=44, corner_radius=8, border_width=1, border_color=Theme.BORDER)
-        self.header_frame.pack(fill="x", side="top", pady=(0, 4))
+        self.header_frame = ctk.CTkFrame(self, fg_color="#f1f5f9", height=42, corner_radius=8, border_width=1, border_color=Theme.BORDER)
+        self.header_frame.pack(fill="x", side="top", padx=(0, 14), pady=(0, 4))
         
         # Scrollable area for data
         self.scrollable_frame = ctk.CTkScrollableFrame(self, fg_color="transparent", corner_radius=0)
@@ -40,25 +41,26 @@ class CTKTreeview(ctk.CTkFrame):
 
     def _load_icons(self):
         self.icons = {}
-        from utils import resource_path
-        
         for key, style in self.action_styles.items():
-            rel_path = style.get("icon_path")
-            if rel_path:
-                full_path = resource_path(rel_path)
-                if os.path.exists(full_path):
-                    try:
-                        img = Image.open(full_path)
-                        self.icons[key] = ctk.CTkImage(light_image=img, dark_image=img, size=(20, 20))
-                    except Exception as e:
-                        print(f"Error loading icon {full_path}: {e}")
+            icon_img = Theme.make_icon_image(key, color=style["color"], size=16)
+            if icon_img is not None:
+                self.icons[key] = icon_img
 
     def setup_grid(self, container):
-        for i in range(len(self.visible_columns)):
-            col_name = self.visible_columns[i]
+        total_cols = max(len(self.all_columns), len(self.visible_columns)) + 2
+        for i in range(total_cols):
+            container.grid_columnconfigure(i, weight=0, minsize=0)
+
+        expand_candidates = {"name", "product", "customer", "supplier", "description", "notes"}
+        has_expand = any(c in expand_candidates for c in self.visible_columns)
+        for i, col_name in enumerate(self.visible_columns):
             width = self.column_widths.get(col_name, 100)
-            # Give weight to primary columns
-            weight = 1 if col_name in ["name", "product", "customer", "actions"] else 0
+            if col_name in expand_candidates:
+                weight = 1
+            elif not has_expand and i == 0:
+                weight = 1
+            else:
+                weight = 0
             container.grid_columnconfigure(i, weight=weight, minsize=width)
 
     def set_visible_columns(self, visible_cols):
@@ -68,14 +70,15 @@ class CTKTreeview(ctk.CTkFrame):
     def _create_headings(self):
         self.setup_grid(self.header_frame)
         for i, col_text in enumerate(self.visible_columns):
+            is_actions = col_text == "actions"
             lbl = ctk.CTkLabel(
-                self.header_frame, 
-                text=col_text.replace("_", " ").upper(), 
+                self.header_frame,
+                text=col_text.replace("_", " ").upper(),
                 font=Theme.get_font(size=11, weight="bold"),
                 text_color=Theme.TEXT_MUTED,
-                anchor="w"
+                anchor="e" if is_actions else "w",
             )
-            lbl.grid(row=0, column=i, sticky="w", padx=20, pady=12)
+            lbl.grid(row=0, column=i, sticky="e" if is_actions else "w", padx=14, pady=10)
             self._heading_widgets.append(lbl)
 
     def insert(self, parent, index, values):
@@ -95,7 +98,7 @@ class CTKTreeview(ctk.CTkFrame):
             
             if col_name == "actions" and isinstance(val, list):
                 actions_container = ctk.CTkFrame(row_frame, fg_color="transparent")
-                actions_container.grid(row=0, column=i, sticky="e", padx=10, pady=5)
+                actions_container.grid(row=0, column=i, sticky="e", padx=14, pady=5)
                 
                 for action_icon, action_key in val:
                     style = self.action_styles.get(action_key, self.action_styles["default"])
@@ -105,13 +108,15 @@ class CTKTreeview(ctk.CTkFrame):
                         actions_container, 
                         text="" if icon_img else action_icon,
                         image=icon_img,
-                        width=32, 
-                        height=32,
+                        width=30, 
+                        height=30,
                         corner_radius=8,
+                        border_width=1,
+                        border_color=style.get("border", Theme.BORDER),
                         fg_color=style["bg"], 
                         text_color=style["color"], 
                         hover_color=style["hover"],
-                        font=Theme.get_font(size=15),
+                        font=Theme.get_font(size=14),
                         command=lambda k=action_key, d=full_values: self.action_callback(k, d) if self.action_callback else None
                     )
                     btn.pack(side="left", padx=3)
@@ -124,7 +129,7 @@ class CTKTreeview(ctk.CTkFrame):
                     text_color=Theme.TEXT_MAIN,
                     anchor="w"
                 )
-                label.grid(row=0, column=i, sticky="w", padx=20, pady=11)
+                label.grid(row=0, column=i, sticky="w", padx=14, pady=10)
                 label.bind("<Button-1>", lambda event=None, r=row_index, f=row_frame: self._on_row_select(r, f))
                 label.bind("<Enter>", lambda e=None, f=row_frame, r=row_index: f.configure(fg_color="#f1f5f9") if self._selected_row_index != r else None)
                 label.bind("<Leave>", lambda e=None, f=row_frame, r=row_index, bg=base_bg: f.configure(fg_color=bg) if self._selected_row_index != r else None)

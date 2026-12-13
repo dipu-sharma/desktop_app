@@ -371,6 +371,36 @@ class TestDSAppCore(unittest.TestCase):
         self.assertEqual(restored["dashboard"], "🏠 Dashboard")
         self.assertEqual(restored["sales"], "💰 Sales")
 
+    def test_encrypted_backup_and_gdrive_status(self):
+        import tempfile
+        from services import backup_service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            backup_dir = os.path.join(tmp, "backups")
+            backup_path = backup_service.create_encrypted_backup_file(backup_dir)
+            self.assertTrue(os.path.exists(backup_path))
+            self.assertTrue(backup_path.endswith(".dsbkp"))
+            with open(backup_path, "rb") as fh:
+                self.assertNotEqual(fh.read(16), b"SQLite format 3\x00")
+
+            saved_ext = backup_service.save_backup_extension("mybkp")
+            self.assertEqual(saved_ext, ".mybkp")
+            custom_path = backup_service.create_encrypted_backup_file(backup_dir)
+            self.assertTrue(custom_path.endswith(".mybkp"))
+            with self.assertRaises(ValueError):
+                backup_service.save_backup_extension("bad.ext!")
+
+            self.assertTrue(backup_service.is_gdrive_available())
+            status = backup_service.get_gdrive_status()
+            self.assertIn("has_credentials", status)
+            self.assertIn("connected", status)
+
+            bad_json = os.path.join(tmp, "bad.json")
+            with open(bad_json, "w", encoding="utf-8") as fh:
+                fh.write('{"invalid": true}')
+            with self.assertRaises(ValueError):
+                backup_service.save_gdrive_credentials_file(bad_json)
+
 
 if __name__ == "__main__":
     unittest.main()

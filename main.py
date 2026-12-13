@@ -317,41 +317,8 @@ class DS_APP:
 
     def _backup_data(self, dest_path):
         try:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            final_backup_path = f"{dest_path}/ds_app_backup_{timestamp}.db"
-            temp_encrypted_db_path = f"{dest_path}/temp_encrypted_{timestamp}.db" # Temporary file for encrypted db
-
-            # Get the backup password
-            backup_password = get_backup_password()
-
-            # Connect to the source database (encrypted via db_config)
-            src_conn = get_connection()
-            src_cursor = src_conn.cursor()
-
-            # Ensure the directory exists before creating the file
-            import os
-            os.makedirs(dest_path, exist_ok=True)
-
-            # Connect to the temporary encrypted destination database
-            dest_conn = sqlite3_cipher.connect(temp_encrypted_db_path)
-            safe_password = backup_password.replace("'", "''")
-            dest_conn.execute(f"PRAGMA key = '{safe_password}';")
-            dest_conn.execute("PRAGMA cipher_page_size = 4096;")
-            dest_conn.execute("PRAGMA kdf_iter = 64000;")
-
-            # 1. Get schema and data from source and apply to destination
-            schema_dump = "".join(src_conn.iterdump())
-            dest_conn.executescript(schema_dump) # Execute all schema and data statements on encrypted DB
-            
-            dest_conn.commit() # Commit all changes to the encrypted database
-
-            # Close connections
-            dest_conn.close()
-            src_conn.close()
-
-            # Rename the temporary file to the final backup name
-            shutil.move(temp_encrypted_db_path, final_backup_path)
-
+            from services.backup_service import create_encrypted_backup_file
+            final_backup_path = create_encrypted_backup_file(dest_path)
             CTkMessagebox(title="Backup", message=f"Database backed up successfully and encrypted to {final_backup_path}")
             return True
         except Exception as e:
@@ -359,6 +326,20 @@ class DS_APP:
             return False
 
     # ---------------- Close ---------------- #
+
+    def _shutdown_cleanly(self):
+        """Cancel pending Tk/CustomTkinter after-callbacks before destroying root."""
+        try:
+            if self.root.winfo_exists():
+                for after_id in self.root.tk.call("after", "info"):
+                    try:
+                        self.root.after_cancel(after_id)
+                    except Exception:
+                        pass
+                self.root.quit()
+                self.root.destroy()
+        except Exception:
+            pass
 
     def _on_root_close(self):
         """Destroy the entire application cleanly with confirmation and optional backup"""
@@ -389,8 +370,7 @@ class DS_APP:
                 backup_dir = filedialog.askdirectory(parent=self.root, title="Select Backup Location")
                 if backup_dir:
                     if self._backup_data(backup_dir):
-                        self.root.quit()
-                        self.root.destroy()
+                        self._shutdown_cleanly()
                 else:
                     dialog = ModernDialog(
                         self.root,
@@ -400,11 +380,9 @@ class DS_APP:
                         options=["OK"]
                     )
                     dialog.get_result()
-                    self.root.quit()
-                    self.root.destroy()
+                    self._shutdown_cleanly()
             elif backup_choice == "No":
-                self.root.quit()
-                self.root.destroy()
+                self._shutdown_cleanly()
             # If backup_choice is None (window closed without clicking), do nothing and don't exit.
 
     def run(self):

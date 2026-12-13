@@ -72,7 +72,7 @@ class RegisterWindow:
         modes = [
             ("🏪", "Retail Mode", "Pharma, Grocery, Bakery & Retail Shops"),
             ("🚛", "Wholesale Mode", "Buyer/Seller Ledgers, FEFO & Schemes"),
-            ("🛡️", "Role Control", "Admin, Pharmacist & Cashier profiles"),
+            ("🛡️", "Encrypted & Safe", "AES-256 SQLCipher + Cloud Backup"),
         ]
         for icon, title, desc in modes:
             box = ctk.CTkFrame(left_inner, fg_color="#1e293b", corner_radius=10)
@@ -120,20 +120,22 @@ class RegisterWindow:
         )
         self.confirm_password_entry.grid(row=1, column=1, sticky="ew", padx=(6, 0))
 
-        # Role + Sub Business Type (2 columns)
+        # Business Type + Sub Business Type (2 columns)
         meta_row = ctk.CTkFrame(right, fg_color="transparent")
-        meta_row.pack(fill="x", pady=(0, 12))
+        meta_row.pack(fill="x", pady=(0, 22))
         meta_row.grid_columnconfigure((0, 1), weight=1)
 
-        ctk.CTkLabel(meta_row, text="Role", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ctk.CTkLabel(meta_row, text="Business Type", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=0, sticky="w", pady=(0, 4))
         ctk.CTkLabel(meta_row, text="Sub Business Type", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).grid(row=0, column=1, sticky="w", padx=(10, 0), pady=(0, 4))
 
-        has_admin = bool(fetch_one("SELECT id FROM users WHERE role = 'admin' LIMIT 1"))
-        self.role_options = [r.value for r in UserRole if not (has_admin and r == UserRole.ADMIN)]
-        default_role = self.role_options[0] if self.role_options else UserRole.CASHIER.value
-        self.role_var = ctk.StringVar(value=default_role)
-        self.role_menu = ctk.CTkOptionMenu(meta_row, values=self.role_options, variable=self.role_var, height=38, corner_radius=10)
-        self.role_menu.grid(row=1, column=0, sticky="ew", padx=(0, 6))
+        self.business_type_options = self._get_business_type_options()
+        self.business_type_var = ctk.StringVar(
+            value=BusinessType.PHARMA.value if BusinessType.PHARMA.value in self.business_type_options else (self.business_type_options[0] if self.business_type_options else "")
+        )
+        self.business_type_menu = ctk.CTkOptionMenu(
+            meta_row, values=self.business_type_options, variable=self.business_type_var, height=38, corner_radius=10
+        )
+        self.business_type_menu.grid(row=1, column=0, sticky="ew", padx=(0, 6))
 
         self.sub_business_type_options = [SubBusinessType.RETAIL.value, SubBusinessType.WHOLESALE.value]
         self.sub_business_type_var = ctk.StringVar(value=SubBusinessType.RETAIL.value)
@@ -146,17 +148,6 @@ class RegisterWindow:
             corner_radius=10,
         )
         self.sub_business_type_menu.grid(row=1, column=1, sticky="ew", padx=(6, 0))
-
-        # Business Type
-        ctk.CTkLabel(right, text="Business Type", font=Theme.get_font(size=12, weight="bold"), text_color=Theme.TEXT_MAIN).pack(anchor="w", pady=(0, 4))
-        self.business_type_options = self._get_business_type_options()
-        self.business_type_var = ctk.StringVar(
-            value=BusinessType.PHARMA.value if BusinessType.PHARMA.value in self.business_type_options else (self.business_type_options[0] if self.business_type_options else "")
-        )
-        self.business_type_menu = ctk.CTkOptionMenu(
-            right, values=self.business_type_options, variable=self.business_type_var, height=38, corner_radius=10
-        )
-        self.business_type_menu.pack(fill="x", pady=(0, 22))
 
         # Register button
         ctk.CTkButton(
@@ -208,7 +199,8 @@ class RegisterWindow:
         username = self.username_entry.get().strip()
         password = self.password_entry.get().strip()
         confirm_password = self.confirm_password_entry.get().strip()
-        role = self.role_var.get()
+        has_admin = bool(fetch_one("SELECT id FROM users WHERE role = 'admin' LIMIT 1"))
+        role = UserRole.CASHIER.value if has_admin else UserRole.ADMIN.value
         business_type = self.business_type_var.get()
         sub_business_type = self.sub_business_type_var.get()
 

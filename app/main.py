@@ -168,13 +168,13 @@ class MainWindow:
             command=self.app.logout,
             anchor="w",
             fg_color="transparent",
-            text_color="#ef4444",
+            text_color="#f87171",
             hover_color=Theme.SIDEBAR_HOVER,
-            height=48,
-            corner_radius=10,
-            font=Theme.get_font(size=14, weight="bold")
+            height=34,
+            corner_radius=8,
+            font=Theme.get_font(size=12, weight="bold")
         )
-        self.logout_btn.grid(row=31, column=0, padx=15, pady=(0, 20), sticky="ew")
+        self.logout_btn.grid(row=31, column=0, padx=12, pady=(0, 14), sticky="ew")
 
         # Main Area
         self.main_area = ctk.CTkFrame(self.master, corner_radius=0, fg_color=Theme.BG_MAIN)
@@ -182,12 +182,12 @@ class MainWindow:
         self.main_area.grid_columnconfigure(0, weight=1)
         self.main_area.grid_rowconfigure(2, weight=1)
 
-        # MS Office-Style Top Menu & Ribbon Bar
+        # MS Office-Style Top Menu & Ribbon Bar (Clean Light SaaS Header)
         self.ribbon_container = ctk.CTkFrame(self.main_area, corner_radius=0, fg_color=Theme.BG_HEADER, border_width=1, border_color=Theme.BORDER)
         self.ribbon_container.grid(row=0, column=0, sticky="ew")
 
         # Row 1: Office Menu Tabs + Right Status Info
-        tab_strip = ctk.CTkFrame(self.ribbon_container, height=38, corner_radius=0, fg_color="#0f172a")
+        tab_strip = ctk.CTkFrame(self.ribbon_container, height=40, corner_radius=0, fg_color="#ffffff")
         tab_strip.pack(fill="x")
         tab_strip.pack_propagate(False)
 
@@ -197,21 +197,21 @@ class MainWindow:
             btn = ctk.CTkButton(
                 tab_strip,
                 text=tab_name,
-                width=96,
-                height=30,
-                corner_radius=6,
+                width=92,
+                height=28,
+                corner_radius=8,
                 fg_color="transparent",
-                text_color="#cbd5e1",
-                hover_color="#1e293b",
+                text_color=Theme.TEXT_MUTED,
+                hover_color="#f1f5f9",
                 font=Theme.get_font(size=12, weight="bold"),
                 command=lambda t=tab_name: self._switch_ribbon_tab(t),
             )
-            btn.pack(side="left", padx=(6 if tab_name == "File" else 2, 2), pady=4)
+            btn.pack(side="left", padx=(10 if tab_name == "File" else 3, 2), pady=6)
             self.ribbon_tab_btns[tab_name] = btn
 
         self.header_right = ctk.CTkFrame(tab_strip, fg_color="transparent")
         self.header_right.pack(side="right", padx=16)
-        self.time_label = ctk.CTkLabel(self.header_right, text="", text_color="#94a3b8", font=Theme.get_font(size=11))
+        self.time_label = ctk.CTkLabel(self.header_right, text="", text_color=Theme.TEXT_MUTED, font=Theme.get_font(size=11))
         self.time_label.pack(side="right", padx=(12, 0))
         self.update_time()
 
@@ -219,17 +219,19 @@ class MainWindow:
         self.business_type_label = ctk.CTkLabel(
             self.header_right,
             text=f"🏢 {self.app.current_business_type} • {role_text}",
-            fg_color="#1e293b",
-            text_color="#60a5fa",
-            corner_radius=6,
+            fg_color=Theme.ACCENT_LIGHT,
+            text_color=Theme.SIDEBAR_ACTIVE,
+            corner_radius=8,
             padx=10,
-            pady=2,
+            pady=3,
             font=Theme.get_font(size=11, weight="bold"),
         )
         self.business_type_label.pack(side="right")
 
+        ctk.CTkFrame(self.ribbon_container, height=1, fg_color=Theme.BORDER).pack(fill="x")
+
         # Row 2: Ribbon Action Strip + Active Page Title
-        self.ribbon_strip = ctk.CTkFrame(self.ribbon_container, height=44, corner_radius=0, fg_color="#f8fafc")
+        self.ribbon_strip = ctk.CTkFrame(self.ribbon_container, height=42, corner_radius=0, fg_color="#f8fafc")
         self.ribbon_strip.pack(fill="x")
         self.ribbon_strip.pack_propagate(False)
 
@@ -242,19 +244,19 @@ class MainWindow:
         self._switch_ribbon_tab("Billing")
 
         self.content_container = ctk.CTkFrame(self.main_area, fg_color="transparent")
-        self.content_container.grid(row=2, column=0, sticky="nsew", padx=28, pady=(14, 10))
-        self.content_frame = ctk.CTkFrame(self.content_container, corner_radius=15, fg_color=Theme.BG_CARD, border_width=1, border_color=Theme.BORDER)
+        self.content_container.grid(row=2, column=0, sticky="nsew", padx=16, pady=(12, 8))
+        self.content_frame = ctk.CTkFrame(self.content_container, corner_radius=14, fg_color=Theme.BG_CARD, border_width=1, border_color=Theme.BORDER)
         self.content_frame.pack(fill="both", expand=True)
 
-        # Marg ERP Shortcut Bar
-        shortcut_bar = ctk.CTkFrame(self.main_area, height=34, corner_radius=0, fg_color="#0f172a")
+        # Clean Bottom Shortcut Bar
+        shortcut_bar = ctk.CTkFrame(self.main_area, height=28, corner_radius=0, fg_color="#ffffff", border_width=1, border_color=Theme.BORDER)
         shortcut_bar.grid(row=3, column=0, sticky="ew")
         ctk.CTkLabel(
             shortcut_bar,
             text="F2: New Sale   •   F3: Products   •   F4: Inventory   •   F5: Ledger & Returns   •   F8: GSTR / Reports   •   Q: Exit",
-            text_color="#94a3b8",
-            font=Theme.get_font(size=11, weight="bold"),
-        ).pack(pady=5)
+            text_color=Theme.TEXT_MUTED,
+            font=Theme.get_font(size=11),
+        ).pack(pady=4)
 
         self.master.bind_all("<F2>", lambda _e: self.load_module(self.app.show_sales_window, "Sales"), add="+")
         self.master.bind_all("<F3>", lambda _e: self.load_module(self.app.show_products_window, "Products"), add="+")
@@ -301,16 +303,21 @@ class MainWindow:
                     pass
 
     def update_time(self):
-        self.time_label.configure(text=time.strftime("%A, %b %d • %I:%M %p"))
-        self.master.after(10000, self.update_time)
+        try:
+            if not self.master.winfo_exists() or not self.time_label.winfo_exists():
+                return
+            self.time_label.configure(text=time.strftime("%A, %b %d • %I:%M %p"))
+            self._time_after_id = self.master.after(10000, self.update_time)
+        except Exception:
+            pass
 
     def _switch_ribbon_tab(self, tab_name):
         self.active_ribbon_tab = tab_name
         for name, btn in self.ribbon_tab_btns.items():
             if name == tab_name:
-                btn.configure(fg_color=Theme.ACCENT, text_color="white")
+                btn.configure(fg_color=Theme.ACCENT_LIGHT, text_color=Theme.SIDEBAR_ACTIVE)
             else:
-                btn.configure(fg_color="transparent", text_color="#cbd5e1")
+                btn.configure(fg_color="transparent", text_color=Theme.TEXT_MUTED)
 
         for w in self.ribbon_actions_frame.winfo_children():
             w.destroy()

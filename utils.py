@@ -76,5 +76,6 @@ from services.ui_helpers import (  # noqa: F401
     format_currency,
     resource_path,
     center_toplevel_window,
+    show_centered_messagebox,
     show_auto_closing_messagebox,
 )

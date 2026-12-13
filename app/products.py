@@ -134,7 +134,7 @@ class ProductsWindow:
         for col in self.columns:
             if col == "actions": continue
             var = ctk.BooleanVar(value=col in self.visible_columns); self.column_vars[col] = var
-            ctk.CTkCheckBox(scroll, text=col.replace("_", " ").capitalize(), variable=var).pack(anchor="w", pady=5)
+            Theme.styled_checkbox(scroll, text=col.replace("_", " ").capitalize(), variable=var).pack(anchor="w", pady=5)
         def apply():
             self.visible_columns = [col for col, var in self.column_vars.items() if var.get()] + ["actions"]
             self.tree.set_visible_columns(self.visible_columns); selector.destroy()
@@ -214,7 +214,7 @@ class ProductsWindow:
                 if key == "id": ents[key].configure(state="disabled")
             elif type == "check":
                 vars[key] = ctk.BooleanVar(value=bool(values[key]) if values else False)
-                ctk.CTkCheckBox(frame, text="", variable=vars[key]).pack(anchor="w", pady=(0, 10))
+                Theme.styled_checkbox(frame, text="Enable / Required", variable=vars[key]).pack(anchor="w", pady=(2, 10))
             elif type == "opt":
                 opts = self._get_tax_options() if key == "tax_id" else (self._get_category_options() if key == "category" else self._get_unit_options())
                 vars[key] = ctk.StringVar(value=opts[0])
